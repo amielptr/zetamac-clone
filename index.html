@@ -1,0 +1,285 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Arithmetic Game - Online Speed Drill</title>
+    <link href="app.css" rel="stylesheet" />
+  </head>
+  <body>
+    <div id="welcome">
+      <h1>Arithmetic Game</h1>
+      <p
+        >The Arithmetic Game is a fast-paced speed drill where you are given two
+        minutes to solve as many arithmetic problems as you can.</p
+      >
+      <form class="game-options">
+        <dl>
+          <dt>
+            <label>
+              <input checked name="add" type="checkbox" />
+              Addition
+            </label>
+          </dt>
+          <dd
+            >Range: (<input
+              type="text"
+              name="add_left_min"
+              id="add_left_min"
+              value="2"
+            />
+            to
+            <input
+              type="text"
+              name="add_left_max"
+              id="add_left_max"
+              value="100"
+            />) + (<input
+              type="text"
+              name="add_right_min"
+              id="add_right_min"
+              value="2"
+            />
+            to
+            <input
+              type="text"
+              name="add_right_max"
+              id="add_right_max"
+              value="100"
+            />)</dd
+          >
+          <dt>
+            <label>
+              <input checked name="sub" type="checkbox" />
+              Subtraction
+            </label>
+          </dt>
+          <dd>Addition problems in reverse.</dd>
+          <dt>
+            <label>
+              <input checked name="mul" type="checkbox" />
+              Multiplication
+            </label>
+          </dt>
+          <dd
+            >Range: (<input
+              type="text"
+              name="mul_left_min"
+              id="mul_left_min"
+              value="2"
+            />
+            to
+            <input
+              type="text"
+              name="mul_left_max"
+              id="mul_left_max"
+              value="12"
+            />) × (<input
+              type="text"
+              name="mul_right_min"
+              id="mul_right_min"
+              value="2"
+            />
+            to
+            <input
+              type="text"
+              name="mul_right_max"
+              id="mul_right_max"
+              value="100"
+            />)</dd
+          >
+          <dt>
+            <label>
+              <input checked name="div" type="checkbox" />
+              Division
+            </label>
+          </dt>
+          <dd>Multiplication problems in reverse.</dd>
+          <dt>
+            <label>
+              <input name="sq" type="checkbox" />
+              Square numbers
+            </label>
+          </dt>
+          <dd
+            >Range: n from <input type="text" id="sq_min" value="2" /> to
+            <input type="text" id="sq_max" value="12" />, answer n²</dd
+          >
+          <dt>
+            <label>
+              <input name="cube" type="checkbox" />
+              Cube numbers
+            </label>
+          </dt>
+          <dd
+            >Range: n from <input type="text" id="cube_min" value="2" /> to
+            <input type="text" id="cube_max" value="12" />, answer n³</dd
+          >
+          <dt>
+            <label>
+              <input name="sqrt" type="checkbox" />
+              Square roots
+            </label>
+          </dt>
+          <dd
+            >Range: √n where n = k² for k from
+            <input type="text" id="sqrt_min" value="2" /> to
+            <input type="text" id="sqrt_max" value="12" /></dd
+          >
+          <dt>
+            <label>
+              <input name="cbrt" type="checkbox" />
+              Cube roots
+            </label>
+          </dt>
+          <dd
+            >Range: ∛n where n = k³ for k from
+            <input type="text" id="cbrt_min" value="2" /> to
+            <input type="text" id="cbrt_max" value="12" /></dd
+          >
+          <dt>
+            <label>
+              <input name="binom" type="checkbox" />
+              Binomial coefficients
+            </label>
+          </dt>
+          <dd
+            >Range: C(n, k) for n from
+            <input type="text" id="binom_n_min" value="2" /> to
+            <input type="text" id="binom_n_max" value="12" /> and k from
+            <input type="text" id="binom_k_min" value="1" /> to
+            <input type="text" id="binom_k_max" value="3" /></dd
+          >
+        </dl>
+        <p>
+          Duration:
+          <select name="duration">
+            <option value="30">30 seconds</option>
+            <option value="60">60 seconds</option>
+            <option selected value="120">120 seconds</option>
+            <option value="300">300 seconds</option>
+            <option value="600">600 seconds</option>
+          </select>
+        </p>
+        <input type="submit" value="Start" />
+      </form>
+    </div>
+
+    <div id="game" style="display: none">
+      <span class="left">Seconds left:</span>
+      <span class="correct">Score: 0</span>
+      <div class="banner">
+        <div class="start">
+          <span class="problem"></span>
+          =
+          <input class="answer" />
+        </div>
+        <div class="end">
+          <p class="correct">Score: 0</p>
+          <p>
+            <a href="#" class="try-again">Try again</a>
+            or <a href="#" class="change-settings">change settings</a>.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+      const welcome = document.getElementById('welcome');
+      const game = document.getElementById('game');
+      const form = document.querySelector('.game-options');
+      let lastOptions = null;
+
+      function num(id) {
+        return parseInt(document.getElementById(id).value, 10);
+      }
+
+      function readOptions() {
+        return {
+          add: form.add.checked,
+          sub: form.sub.checked,
+          mul: form.mul.checked,
+          div: form.div.checked,
+          sq: form.sq.checked,
+          cube: form.cube.checked,
+          sqrt: form.sqrt.checked,
+          cbrt: form.cbrt.checked,
+          binom: form.binom.checked,
+          duration: parseInt(form.duration.value, 10),
+          add_left_min: num('add_left_min'),
+          add_left_max: num('add_left_max'),
+          add_right_min: num('add_right_min'),
+          add_right_max: num('add_right_max'),
+          mul_left_min: num('mul_left_min'),
+          mul_left_max: num('mul_left_max'),
+          mul_right_min: num('mul_right_min'),
+          mul_right_max: num('mul_right_max'),
+          sq_min: num('sq_min'),
+          sq_max: num('sq_max'),
+          cube_min: num('cube_min'),
+          cube_max: num('cube_max'),
+          sqrt_min: num('sqrt_min'),
+          sqrt_max: num('sqrt_max'),
+          cbrt_min: num('cbrt_min'),
+          cbrt_max: num('cbrt_max'),
+          binom_n_min: num('binom_n_min'),
+          binom_n_max: num('binom_n_max'),
+          binom_k_min: num('binom_k_min'),
+          binom_k_max: num('binom_k_max'),
+        };
+      }
+
+      function resetGame() {
+        const banner = game.querySelector('.banner');
+        banner.style.background = '';
+        banner.querySelector('.start').style.display = '';
+        banner.querySelector('.end').style.display = 'none';
+        game.querySelector('.left').textContent = 'Seconds left:';
+        game.querySelectorAll('.correct').forEach(function (el) {
+          el.textContent = 'Score: 0';
+        });
+        const answer = game.querySelector('.answer');
+        answer.disabled = false;
+        answer.value = '';
+      }
+
+      function start(options) {
+        lastOptions = options;
+        welcome.style.display = 'none';
+        game.style.display = 'block';
+        resetGame();
+        init(options);
+      }
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        const options = readOptions();
+        const anySelected =
+          options.add ||
+          options.sub ||
+          options.mul ||
+          options.div ||
+          options.sq ||
+          options.cube ||
+          options.sqrt ||
+          options.cbrt ||
+          options.binom;
+        if (!anySelected) {
+          alert('Please select at least one operation.');
+          return;
+        }
+        start(options);
+      });
+
+      game.querySelector('.try-again').addEventListener('click', function (e) {
+        e.preventDefault();
+        start(lastOptions);
+      });
+
+      game.querySelector('.change-settings').addEventListener('click', function (e) {
+        e.preventDefault();
+        game.style.display = 'none';
+        welcome.style.display = 'block';
+      });
+    </script>
+  </body>
+</html>

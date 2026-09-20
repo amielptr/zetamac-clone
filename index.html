@@ -148,6 +148,42 @@
             <input type="text" id="binom_k_min" value="1" /> to
             <input type="text" id="binom_k_max" value="3" /></dd
           >
+          <dt>
+            <label>
+              <input name="subst" type="checkbox" />
+              Function substitution
+            </label>
+          </dt>
+          <dd
+            ><select name="subst_degree">
+              <option value="1">Linear (ax + b)</option>
+              <option value="2">Quadratic (ax² + bx + c)</option>
+              <option selected value="0">Mixed</option></select
+            >,
+            <select name="subst_mode">
+              <option selected value="0">f(x)</option>
+              <option value="1">f'(x)</option>
+              <option value="2">Mixed f(x) / f'(x)</option></select
+            >, x from <input type="text" id="subst_x_min" value="1" /> to
+            <input type="text" id="subst_x_max" value="10" />, coefficients from
+            <input type="text" id="subst_coef_min" value="1" /> to
+            <input type="text" id="subst_coef_max" value="10" /></dd
+          >
+          <dt>
+            <label>
+              <input name="dts" type="checkbox" />
+              Difference of two squares
+            </label>
+          </dt>
+          <dd
+            >Range: (<input type="text" id="dts_left_min" value="10" /> to
+            <input type="text" id="dts_left_max" value="30" />)² – (<input
+              type="text"
+              id="dts_right_min"
+              value="10"
+            />
+            to <input type="text" id="dts_right_max" value="30" />)²</dd
+          >
         </dl>
         <p>
           Duration:
@@ -161,6 +197,12 @@
         </p>
         <input type="submit" value="Start" />
       </form>
+      <div id="leaderboard">
+        <h2>Leaderboard</h2>
+        <ol id="scores"></ol>
+        <p id="scores-empty">No scores yet.</p>
+        <button type="button" id="clear-scores">Clear leaderboard</button>
+      </div>
     </div>
 
     <div id="game" style="display: none">
@@ -174,6 +216,7 @@
         </div>
         <div class="end">
           <p class="correct">Score: 0</p>
+          <p class="best"></p>
           <p>
             <a href="#" class="try-again">Try again</a>
             or <a href="#" class="change-settings">change settings</a>.
@@ -204,6 +247,10 @@
           sqrt: form.sqrt.checked,
           cbrt: form.cbrt.checked,
           binom: form.binom.checked,
+          subst: form.subst.checked,
+          subst_degree: parseInt(form.subst_degree.value, 10),
+          subst_mode: parseInt(form.subst_mode.value, 10),
+          dts: form.dts.checked,
           duration: parseInt(form.duration.value, 10),
           add_left_min: num('add_left_min'),
           add_left_max: num('add_left_max'),
@@ -225,7 +272,130 @@
           binom_n_max: num('binom_n_max'),
           binom_k_min: num('binom_k_min'),
           binom_k_max: num('binom_k_max'),
+          subst_x_min: num('subst_x_min'),
+          subst_x_max: num('subst_x_max'),
+          subst_coef_min: num('subst_coef_min'),
+          subst_coef_max: num('subst_coef_max'),
+          dts_left_min: num('dts_left_min'),
+          dts_left_max: num('dts_left_max'),
+          dts_right_min: num('dts_right_min'),
+          dts_right_max: num('dts_right_max'),
         };
+      }
+
+      const LB_KEY = 'zetamac-leaderboard';
+      const LB_LIMIT = 100;
+
+      function loadScores() {
+        try {
+          const raw = localStorage.getItem(LB_KEY);
+          const list = raw ? JSON.parse(raw) : [];
+          return Array.isArray(list) ? list : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function saveScore(score, options) {
+        const settings = {};
+        Object.keys(options).forEach(function (key) {
+          if (key !== 'onEnd') {
+            settings[key] = options[key];
+          }
+        });
+        const list = loadScores();
+        list.push({
+          score: score,
+          settings: settings,
+          date: new Date().toISOString(),
+        });
+        list.sort(function (a, b) {
+          return b.score - a.score;
+        });
+        try {
+          localStorage.setItem(LB_KEY, JSON.stringify(list.slice(0, LB_LIMIT)));
+        } catch (e) {
+          /* storage unavailable */
+        }
+        renderLeaderboard();
+      }
+
+      function describeSettings(s) {
+        const parts = [];
+        if (s.add) {
+          parts.push('add ' + s.add_left_min + '-' + s.add_left_max + ' + ' + s.add_right_min + '-' + s.add_right_max);
+        }
+        if (s.sub) {
+          parts.push('sub');
+        }
+        if (s.mul) {
+          parts.push('mul ' + s.mul_left_min + '-' + s.mul_left_max + ' × ' + s.mul_right_min + '-' + s.mul_right_max);
+        }
+        if (s.div) {
+          parts.push('div');
+        }
+        if (s.sq) {
+          parts.push('n² ' + s.sq_min + '-' + s.sq_max);
+        }
+        if (s.cube) {
+          parts.push('n³ ' + s.cube_min + '-' + s.cube_max);
+        }
+        if (s.sqrt) {
+          parts.push('√ ' + s.sqrt_min + '-' + s.sqrt_max);
+        }
+        if (s.cbrt) {
+          parts.push('∛ ' + s.cbrt_min + '-' + s.cbrt_max);
+        }
+        if (s.binom) {
+          parts.push('C(n,k) n ' + s.binom_n_min + '-' + s.binom_n_max + ' k ' + s.binom_k_min + '-' + s.binom_k_max);
+        }
+        if (s.subst) {
+          const deg = s.subst_degree === 1 ? 'linear' : s.subst_degree === 2 ? 'quadratic' : 'mixed';
+          const mode = s.subst_mode === 1 ? "f'(x)" : s.subst_mode === 2 ? "f(x)/f'(x)" : 'f(x)';
+          parts.push('subst ' + deg + ' ' + mode + ' x ' + s.subst_x_min + '-' + s.subst_x_max + ' coef ' + s.subst_coef_min + '-' + s.subst_coef_max);
+        }
+        if (s.dts) {
+          parts.push('a²−b² ' + s.dts_left_min + '-' + s.dts_left_max + ' / ' + s.dts_right_min + '-' + s.dts_right_max);
+        }
+        return (s.duration || 120) + 's · ' + (parts.length ? parts.join(', ') : 'none');
+      }
+
+      function renderLeaderboard() {
+        const list = loadScores().slice(0, 10);
+        const ol = document.getElementById('scores');
+        const empty = document.getElementById('scores-empty');
+        ol.innerHTML = '';
+        if (!list.length) {
+          empty.style.display = 'block';
+          return;
+        }
+        empty.style.display = 'none';
+        list.forEach(function (entry) {
+          const li = document.createElement('li');
+          const score = document.createElement('strong');
+          score.textContent = entry.score + (entry.score === 1 ? ' point' : ' points');
+          const meta = document.createElement('span');
+          meta.className = 'meta';
+          meta.textContent = ' — ' + describeSettings(entry.settings || {});
+          li.appendChild(score);
+          li.appendChild(meta);
+          li.title = JSON.stringify(entry.settings || {});
+          ol.appendChild(li);
+        });
+      }
+
+      function bestScore() {
+        const list = loadScores();
+        return list.length ? list[0].score : 0;
+      }
+
+      function updateBest() {
+        const best = game.querySelector('.best');
+        if (!best) {
+          return;
+        }
+        const top = bestScore();
+        best.textContent = top ? 'Personal best: ' + top : '';
       }
 
       function resetGame() {
@@ -240,6 +410,7 @@
         const answer = game.querySelector('.answer');
         answer.disabled = false;
         answer.value = '';
+        game.querySelector('.best').textContent = '';
       }
 
       function start(options) {
@@ -247,7 +418,14 @@
         welcome.style.display = 'none';
         game.style.display = 'block';
         resetGame();
-        init(options);
+        init(
+          Object.assign({}, options, {
+            onEnd: function (result) {
+              saveScore(result.score, options);
+              updateBest();
+            },
+          }),
+        );
       }
 
       form.addEventListener('submit', function (e) {
@@ -262,7 +440,9 @@
           options.cube ||
           options.sqrt ||
           options.cbrt ||
-          options.binom;
+          options.binom ||
+          options.subst ||
+          options.dts;
         if (!anySelected) {
           alert('Please select at least one operation.');
           return;
@@ -280,6 +460,17 @@
         game.style.display = 'none';
         welcome.style.display = 'block';
       });
+
+      document.getElementById('clear-scores').addEventListener('click', function () {
+        try {
+          localStorage.removeItem(LB_KEY);
+        } catch (e) {
+          /* ignore */
+        }
+        renderLeaderboard();
+      });
+
+      renderLeaderboard();
     </script>
   </body>
 </html>

@@ -30,6 +30,10 @@ function init(options) {
     'cbrt',
     'binom_n',
     'binom_k',
+    'subst_x',
+    'subst_coef',
+    'dts_left',
+    'dts_right',
   ];
   const genDefaults = {
     add_left: [2, 100],
@@ -42,6 +46,10 @@ function init(options) {
     cbrt: [2, 12],
     binom_n: [2, 12],
     binom_k: [1, 3],
+    subst_x: [1, 10],
+    subst_coef: [1, 10],
+    dts_left: [10, 30],
+    dts_right: [10, 30],
   };
   const randGens = {};
   genTypes.forEach(function (type) {
@@ -171,6 +179,90 @@ function init(options) {
     };
   }
 
+  function polyTerm(coef, power) {
+    const abs = Math.abs(coef);
+    if (power === 0) {
+      return String(abs);
+    }
+    let body = abs === 1 ? '' : String(abs);
+    body += 'x';
+    if (power === 2) {
+      body += '\xB2';
+    }
+    return body;
+  }
+
+  function polyStr(terms) {
+    let out = '';
+    terms.forEach(function (t) {
+      if (t.coef === 0) {
+        return;
+      }
+      if (out === '') {
+        out += (t.coef < 0 ? '\u2013' : '') + polyTerm(t.coef, t.power);
+      } else {
+        out += (t.coef < 0 ? ' \u2013 ' : ' + ') + polyTerm(t.coef, t.power);
+      }
+    });
+    return out;
+  }
+
+  function nonzeroCoef() {
+    let coef = 0;
+    while (coef === 0) {
+      coef = randGens.subst_coef();
+    }
+    return coef;
+  }
+
+  function pg_subst() {
+    const name = ['f', 'g', 'h'][rand(3)];
+    const x = randGens.subst_x();
+    const degree =
+      options.subst_degree === 1 || options.subst_degree === 2
+        ? options.subst_degree
+        : 1 + rand(2);
+    const derivative =
+      options.subst_mode === 1 ? true : options.subst_mode === 2 ? rand(2) === 1 : false;
+    const a = nonzeroCoef();
+    let answer;
+    let terms;
+    if (degree === 1) {
+      const b = randGens.subst_coef();
+      answer = derivative ? a : a * x + b;
+      terms = [
+        { coef: a, power: 1 },
+        { coef: b, power: 0 },
+      ];
+    } else {
+      const b = randGens.subst_coef();
+      const c = randGens.subst_coef();
+      answer = derivative ? 2 * a * x + b : a * x * x + b * x + c;
+      terms = [
+        { coef: a, power: 2 },
+        { coef: b, power: 1 },
+        { coef: c, power: 0 },
+      ];
+    }
+    const asked = name + (derivative ? "'" : '') + '(' + x + ')';
+    const problem = name + '(x) = ' + polyStr(terms) + ', ' + asked;
+    return {
+      prettyProblem: problem,
+      plainProblem: problem,
+      answer: answer,
+    };
+  }
+
+  function pg_dts() {
+    const left = randGens.dts_left();
+    const right = randGens.dts_right();
+    return {
+      prettyProblem: left + '\xB2 \u2013 ' + right + '\xB2',
+      plainProblem: left + '^2 - ' + right + '^2',
+      answer: left * left - right * right,
+    };
+  }
+
   const pgs = [];
   if (options.add) {
     pgs.push(pg_add);
@@ -198,6 +290,12 @@ function init(options) {
   }
   if (options.binom) {
     pgs.push(pg_binom);
+  }
+  if (options.subst) {
+    pgs.push(pg_subst);
+  }
+  if (options.dts) {
+    pgs.push(pg_dts);
   }
 
   function problemGen() {
@@ -280,6 +378,9 @@ function init(options) {
       }, 1000);
       banner.querySelector('.start').style.display = 'none';
       banner.querySelector('.end').style.display = 'block';
+      if (typeof options.onEnd === 'function') {
+        options.onEnd({ score: correct_ct, settings: options });
+      }
     }
   }, 1000);
 

@@ -67,6 +67,10 @@ test('rest api', async function (t) {
   assert.equal(body.rows.length, 1);
   assert.equal(body.rows[0].best, 50);
 
+  res = await fetch(base + '/ranked');
+  body = await res.json();
+  assert.ok(Array.isArray(body.rows));
+
   res = await fetch(base + '/daily');
   const daily1 = await res.json();
   assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(daily1.date));

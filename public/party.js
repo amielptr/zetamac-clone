@@ -350,6 +350,13 @@
           base + ', ' + entry.percentiles.world + '% worldwide (estimated).';
         li.appendChild(p);
       }
+      if (entry.rating) {
+        const r = document.createElement('div');
+        r.className = 'hint';
+        const sign = entry.rating.delta >= 0 ? '+' : '';
+        r.textContent = 'Rating ' + entry.rating.after + ' (' + sign + entry.rating.delta + ')';
+        li.appendChild(r);
+      }
       els.resultList.appendChild(li);
     });
     els.resultsNote.textContent = payload.isDefault

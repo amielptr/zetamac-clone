@@ -63,6 +63,12 @@ CREATE TABLE IF NOT EXISTS world_meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ratings (
+  user_id TEXT PRIMARY KEY,
+  rating INTEGER NOT NULL,
+  games INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL
+);
 `;
 
 function defaultDbPath() {
@@ -149,6 +155,21 @@ function createDb(dbPath) {
     ),
     metaGet: db.prepare('SELECT value FROM world_meta WHERE key = ?'),
     metaSet: db.prepare('INSERT OR REPLACE INTO world_meta (key, value) VALUES (?, ?)'),
+    getRating: db.prepare('SELECT rating, games FROM ratings WHERE user_id = ?'),
+    upsertRating: db.prepare(
+      `INSERT INTO ratings (user_id, rating, games, updated_at) VALUES (?, ?, 1, ?)
+       ON CONFLICT(user_id) DO UPDATE SET rating = excluded.rating, games = ratings.games + 1, updated_at = excluded.updated_at`,
+    ),
+    rankedLeaderboard: db.prepare(
+      `SELECT r.user_id AS userId,
+              COALESCE(u.name, 'Player') AS name,
+              r.rating AS rating,
+              r.games AS games
+       FROM ratings r
+       LEFT JOIN users u ON u.id = r.user_id
+       ORDER BY r.rating DESC, r.games DESC, name ASC
+       LIMIT ?`,
+    ),
     leaderboard: db.prepare(
       `SELECT g.user_id AS userId,
               COALESCE(u.name, g.name) AS name,
@@ -325,6 +346,58 @@ function createDb(dbPath) {
         userId: row.userId,
         name: row.name,
         best: Number(row.best),
+        games: Number(row.games),
+      };
+    });
+  }
+
+  function getRating(userId) {
+    const row = stmts.getRating.get(String(userId));
+    return row
+      ? { rating: Number(row.rating), games: Number(row.games) }
+      : { rating: 1000, games: 0 };
+  }
+
+  function applyElo(results) {
+    const current = {};
+    results.forEach(function (player) {
+      current[player.userId] = getRating(player.userId).rating;
+    });
+    const updates = {};
+    results.forEach(function (player) {
+      let sum = 0;
+      let count = 0;
+      results.forEach(function (opponent) {
+        if (opponent.userId === player.userId) {
+          return;
+        }
+        const expected =
+          1 / (1 + Math.pow(10, (current[opponent.userId] - current[player.userId]) / 400));
+        const actual =
+          player.score > opponent.score ? 1 : player.score < opponent.score ? 0 : 0.5;
+        sum += actual - expected;
+        count += 1;
+      });
+      const delta = count ? Math.round((32 * sum) / count) : 0;
+      updates[player.userId] = {
+        before: current[player.userId],
+        after: current[player.userId] + delta,
+        delta: delta,
+      };
+    });
+    Object.keys(updates).forEach(function (userId) {
+      const update = updates[userId];
+      stmts.upsertRating.run(String(userId), update.after, Date.now());
+    });
+    return updates;
+  }
+
+  function rankedLeaderboard(limit) {
+    return stmts.rankedLeaderboard.all(limit || 50).map(function (row) {
+      return {
+        userId: row.userId,
+        name: row.name,
+        rating: Number(row.rating),
         games: Number(row.games),
       };
     });
@@ -510,6 +583,7 @@ function createDb(dbPath) {
       bucketSize: bucketSize,
       defaultPercentiles: defaultPercentiles,
       worldReference: worldRef,
+      rating: getRating(userId),
       opBreakdown: opBreakdown,
       slowestProblems: slowestProblems,
     };
@@ -529,6 +603,9 @@ function createDb(dbPath) {
     worldReference: worldReference,
     leaderboard: leaderboard,
     dailyLeaderboard: dailyLeaderboard,
+    getRating: getRating,
+    applyElo: applyElo,
+    rankedLeaderboard: rankedLeaderboard,
     userGames: userGames,
     createMatch: createMatch,
     setMatchPlayerScore: setMatchPlayerScore,

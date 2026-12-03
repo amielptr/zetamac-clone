@@ -44,6 +44,9 @@
     cards.appendChild(card('Average', stats.average === null ? '–' : stats.average));
     cards.appendChild(card('Median', stats.median === null ? '–' : stats.median));
     cards.appendChild(card('Streak', stats.streak + 'd'));
+    if (stats.rating) {
+      cards.appendChild(card('Rating', stats.rating.rating));
+    }
     [30, 60, 120].forEach(function (duration) {
       const best = stats.bestByDuration[duration];
       cards.appendChild(card('Best ' + duration + 's', best === null ? '–' : best));
@@ -240,6 +243,46 @@
     window.location.href = 'party.html?create=1&invite=' + encodeURIComponent(targetUid);
   }
 
+  async function loadRanked() {
+    const data = await Identity.api('/ranked?t=' + Date.now());
+    const list = document.getElementById('ranked-leaderboard');
+    const empty = document.getElementById('ranked-empty');
+    if (!list) {
+      return;
+    }
+    list.innerHTML = '';
+    const rows = (data && data.rows) || [];
+    if (!rows.length) {
+      if (empty) {
+        empty.style.display = 'block';
+      }
+      return;
+    }
+    if (empty) {
+      empty.style.display = 'none';
+    }
+    rows.forEach(function (row, index) {
+      const li = document.createElement('li');
+      const pos = document.createElement('span');
+      pos.className = 'pos';
+      pos.textContent = '#' + (index + 1);
+      const name = document.createElement('span');
+      name.className = 'lname';
+      name.textContent = row.name + (row.userId === myUid ? ' (you)' : '');
+      const rating = document.createElement('span');
+      rating.className = 'best';
+      rating.textContent = row.rating;
+      const games = document.createElement('span');
+      games.className = 'hint';
+      games.textContent = row.games + ' games';
+      li.appendChild(pos);
+      li.appendChild(name);
+      li.appendChild(rating);
+      li.appendChild(games);
+      list.appendChild(li);
+    });
+  }
+
   async function loadDaily() {
     const data = await Identity.api('/daily/leaderboard?t=' + Date.now());
     const list = document.getElementById('daily-leaderboard');
@@ -379,4 +422,5 @@
   loadStats();
   loadLeaderboard(currentDuration);
   loadDaily();
+  loadRanked();
 })();

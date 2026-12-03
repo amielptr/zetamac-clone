@@ -107,6 +107,8 @@ test('two player party match', async function (t) {
   assert.equal(results[0].results[0].score, 55);
   assert.ok(results[0].results[0].percentiles);
   assert.equal(results[0].isDefault, true);
+  assert.equal(results[0].results[0].rating.after, 1016);
+  assert.equal(results[0].results[1].rating.after, 984);
 
   assert.equal(server.db.userGames('ua').length, 1);
   assert.equal(server.db.userGames('ub').length, 1);

@@ -139,6 +139,15 @@ function createServer(options) {
     }
   });
 
+  app.get('/api/ranked', function (req, res) {
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
+    try {
+      res.json({ rows: db.rankedLeaderboard(limit) });
+    } catch (err) {
+      res.status(500).json({ error: 'could not load ranked leaderboard' });
+    }
+  });
+
   const publicDir = path.join(__dirname, '..', 'public');
   app.use(express.static(publicDir));
 

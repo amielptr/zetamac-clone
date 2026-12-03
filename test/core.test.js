@@ -94,6 +94,23 @@ test('database records, ranks and excludes custom scores', function () {
   db.close();
 });
 
+test('elo ratings update from party results', function () {
+  const db = createDb(':memory:');
+  db.upsertUser('x', 'X');
+  db.upsertUser('y', 'Y');
+  assert.equal(db.getRating('x').rating, 1000);
+  const updates = db.applyElo([
+    { userId: 'x', score: 55 },
+    { userId: 'y', score: 40 },
+  ]);
+  assert.equal(updates.x.after, 1016);
+  assert.equal(updates.y.after, 984);
+  const board = db.rankedLeaderboard(10);
+  assert.equal(board[0].userId, 'x');
+  assert.equal(board[0].rating, 1016);
+  db.close();
+});
+
 test('world reference is seeded into and read from the database', function () {
   const db = createDb(':memory:');
   const reference = db.worldReference(DEFAULTS);

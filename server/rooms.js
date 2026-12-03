@@ -99,22 +99,34 @@ function finalizeMatch(io, db, room) {
   }
   room.status = 'finished';
   db.finishMatch(room.matchId, Date.now());
-  const results = Array.from(room.players.values())
-    .map(function (player) {
-      return {
-        userId: player.id,
-        name: player.name,
-        score: player.score,
-        percentiles: player.percentiles || null,
-      };
-    })
-    .sort(function (a, b) {
-      return b.score - a.score;
-    });
+  const ranked = isDefault(room.settings);
+  const results = Array.from(room.players.values()).map(function (player) {
+    return {
+      userId: player.id,
+      name: player.name,
+      score: player.score,
+      percentiles: player.percentiles || null,
+      rating: null,
+    };
+  });
+  let elo = null;
+  if (ranked) {
+    elo = db.applyElo(
+      results.map(function (entry) {
+        return { userId: entry.userId, score: entry.score };
+      }),
+    );
+  }
+  results.forEach(function (entry) {
+    entry.rating = elo ? elo[entry.userId] : null;
+  });
+  results.sort(function (a, b) {
+    return b.score - a.score;
+  });
   io.to(room.code).emit('match:results', {
     matchId: room.matchId,
     settings: room.settings,
-    isDefault: isDefault(room.settings),
+    isDefault: ranked,
     worldReference: db.worldReference(room.settings),
     results: results,
   });

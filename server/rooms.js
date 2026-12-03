@@ -35,6 +35,11 @@ function publicRoom(room) {
     settings: room.settings,
     status: room.status,
     spectatorCount: room.spectators ? room.spectators.size : 0,
+    tournament: {
+      rounds: room.tournamentRounds || 0,
+      round: room.round || 1,
+      totals: totalsObject(room),
+    },
     players: Array.from(room.players.values()).map(function (player) {
       return {
         userId: player.id,
@@ -50,6 +55,16 @@ function publicRoom(room) {
 
 function broadcast(io, room) {
   io.to(room.code).emit('room:state', publicRoom(room));
+}
+
+function totalsObject(room) {
+  const totals = {};
+  if (room.totals) {
+    room.totals.forEach(function (value, key) {
+      totals[key] = value;
+    });
+  }
+  return totals;
 }
 
 function addUserSocket(uid, socketId) {
@@ -95,10 +110,8 @@ function removePlayer(io, room, uid) {
 
 function finalizeMatch(io, db, room) {
   if (room.status !== 'playing') {
-    room.status = 'finished';
     return;
   }
-  room.status = 'finished';
   db.finishMatch(room.matchId, Date.now());
   const ranked = isDefault(room.settings);
   const results = Array.from(room.players.values()).map(function (player) {
@@ -124,12 +137,28 @@ function finalizeMatch(io, db, room) {
   results.sort(function (a, b) {
     return b.score - a.score;
   });
+  let tournament = null;
+  if (room.tournamentRounds > 0) {
+    results.forEach(function (entry) {
+      room.totals.set(entry.userId, (room.totals.get(entry.userId) || 0) + entry.score);
+    });
+    tournament = {
+      rounds: room.tournamentRounds,
+      round: room.round,
+      complete: room.round >= room.tournamentRounds,
+      totals: totalsObject(room),
+    };
+    room.status = tournament.complete ? 'finished' : 'between';
+  } else {
+    room.status = 'finished';
+  }
   io.to(room.code).emit('match:results', {
     matchId: room.matchId,
     settings: room.settings,
     isDefault: ranked,
     worldReference: db.worldReference(room.settings),
     results: results,
+    tournament: tournament,
   });
 }
 
@@ -223,6 +252,9 @@ function attach(io, db) {
         createdAt: Date.now(),
         players: new Map(),
         spectators: new Set(),
+        tournamentRounds: 0,
+        round: 1,
+        totals: new Map(),
         matchId: null,
         seed: null,
         startAt: null,
@@ -320,6 +352,10 @@ function attach(io, db) {
       }
       if (room.status === 'playing') {
         ack(callback, { error: 'The match is already running.' });
+        return;
+      }
+      if (room.status === 'between') {
+        ack(callback, { error: 'Start the next round first.' });
         return;
       }
       const players = Array.from(room.players.values());
@@ -441,6 +477,60 @@ function attach(io, db) {
       broadcast(io, room);
     });
 
+    socket.on('room:tournament', function (payload, callback) {
+      const room = currentRoom();
+      if (!room) {
+        ack(callback, { error: 'You are not in a party.' });
+        return;
+      }
+      if (room.hostId !== uid) {
+        ack(callback, { error: 'Only the host can set a tournament.' });
+        return;
+      }
+      if (room.status !== 'lobby') {
+        ack(callback, { error: 'Set the tournament in the lobby.' });
+        return;
+      }
+      const rounds = Math.max(0, Math.min(9, Math.floor(Number(payload && payload.rounds) || 0)));
+      room.tournamentRounds = rounds;
+      room.round = 1;
+      room.totals = new Map();
+      room.players.forEach(function (player) {
+        player.ready = false;
+        player.settingsKey = null;
+      });
+      ack(callback, { ok: true });
+      broadcast(io, room);
+    });
+
+    socket.on('room:next', function (payload, callback) {
+      const room = currentRoom();
+      if (!room) {
+        ack(callback, { error: 'You are not in a party.' });
+        return;
+      }
+      if (room.hostId !== uid) {
+        ack(callback, { error: 'Only the host can start the next round.' });
+        return;
+      }
+      if (room.status !== 'between') {
+        ack(callback, { error: 'No round to advance.' });
+        return;
+      }
+      room.round += 1;
+      room.status = 'lobby';
+      room.players.forEach(function (player) {
+        player.ready = false;
+        player.settingsKey = null;
+        player.score = 0;
+        player.finished = false;
+        player.finishedAt = null;
+        player.percentiles = null;
+      });
+      ack(callback, { ok: true });
+      broadcast(io, room);
+    });
+
     socket.on('room:rematch', function (payload, callback) {
       const room = currentRoom();
       if (!room) {
@@ -456,6 +546,8 @@ function attach(io, db) {
         return;
       }
       room.status = 'lobby';
+      room.round = 1;
+      room.totals = new Map();
       room.players.forEach(function (player) {
         player.ready = false;
         player.score = 0;

@@ -30,6 +30,58 @@ function once(socket, event) {
   });
 }
 
+test('tournament rounds accumulate totals', async function (t) {
+  const server = createServer({ dbPath: ':memory:' });
+  await new Promise(function (resolve) {
+    server.httpServer.listen(0, resolve);
+  });
+  const port = server.httpServer.address().port;
+  const url = 'http://127.0.0.1:' + port;
+  const a = await connect(url, 'ta', 'Ann');
+  const b = await connect(url, 'tb', 'Ben');
+  t.after(function () {
+    a.close();
+    b.close();
+    server.io.close();
+    server.httpServer.close();
+    server.db.close();
+  });
+
+  const created = await emitAck(a, 'room:create', { settings: DEFAULTS });
+  const code = created.code;
+  await emitAck(b, 'room:join', { code: code });
+  const tournament = await emitAck(a, 'room:tournament', { rounds: 2 });
+  assert.equal(tournament.ok, true);
+
+  await emitAck(a, 'room:ready', { ready: true, settings: DEFAULTS });
+  await emitAck(b, 'room:ready', { ready: true, settings: DEFAULTS });
+  await emitAck(a, 'room:start', {});
+
+  let resultsP = once(a, 'match:results');
+  await emitAck(a, 'room:finish', { score: 10 });
+  await emitAck(b, 'room:finish', { score: 5 });
+  let res = await resultsP;
+  assert.equal(res.tournament.round, 1);
+  assert.equal(res.tournament.complete, false);
+  assert.equal(res.tournament.totals.ta, 10);
+  assert.equal(res.tournament.totals.tb, 5);
+
+  const next = await emitAck(a, 'room:next', {});
+  assert.equal(next.ok, true);
+  await emitAck(a, 'room:ready', { ready: true, settings: DEFAULTS });
+  await emitAck(b, 'room:ready', { ready: true, settings: DEFAULTS });
+  await emitAck(a, 'room:start', {});
+
+  resultsP = once(a, 'match:results');
+  await emitAck(a, 'room:finish', { score: 1 });
+  await emitAck(b, 'room:finish', { score: 8 });
+  res = await resultsP;
+  assert.equal(res.tournament.round, 2);
+  assert.equal(res.tournament.complete, true);
+  assert.equal(res.tournament.totals.ta, 11);
+  assert.equal(res.tournament.totals.tb, 13);
+});
+
 test('two player party match', async function (t) {
   const server = createServer({ dbPath: ':memory:' });
   await new Promise(function (resolve) {

@@ -32,6 +32,19 @@
         >
         <button type="button" id="apply-settings">Apply settings</button>
       </div>
+      <div id="tournament-editor" style="display: none">
+        <label
+          >Tournament
+          <select id="tournament-select">
+            <option value="0" selected>Off (single match)</option>
+            <option value="2">2 rounds</option>
+            <option value="3">3 rounds</option>
+            <option value="5">5 rounds</option>
+          </select></label
+        >
+        <button type="button" id="apply-tournament">Apply</button>
+      </div>
+      <p id="tournament-info" class="hint"></p>
       <ul id="player-list" class="player-list"></ul>
       <div class="party-actions">
         <button type="button" id="ready-btn">I'm ready</button>
@@ -72,6 +85,7 @@
       <p id="results-note" class="hint"></p>
       <div id="party-percentile-chart" class="percentile-chart"></div>
       <div class="party-actions">
+        <button type="button" id="next-round" style="display: none">Next round</button>
         <button type="button" id="rematch-btn" style="display: none">Back to lobby</button>
         <a href="index.html">Leave</a>
       </div>

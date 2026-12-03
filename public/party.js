@@ -25,6 +25,11 @@
     presetSelect: document.getElementById('preset-select'),
     durationSelect: document.getElementById('duration-select'),
     applySettings: document.getElementById('apply-settings'),
+    tournamentEditor: document.getElementById('tournament-editor'),
+    tournamentSelect: document.getElementById('tournament-select'),
+    applyTournament: document.getElementById('apply-tournament'),
+    tournamentInfo: document.getElementById('tournament-info'),
+    nextRound: document.getElementById('next-round'),
     opponents: document.getElementById('opponents'),
     resultList: document.getElementById('result-list'),
     resultsNote: document.getElementById('results-note'),
@@ -112,6 +117,19 @@
     if (els.durationSelect) {
       els.durationSelect.value = String(room.settings.duration || 120);
     }
+    if (els.tournamentEditor) {
+      els.tournamentEditor.style.display = isHost ? 'block' : 'none';
+    }
+    if (els.tournamentSelect && room.tournament) {
+      els.tournamentSelect.value = String(room.tournament.rounds || 0);
+    }
+    if (els.tournamentInfo) {
+      const tournament = room.tournament || { rounds: 0, round: 1 };
+      els.tournamentInfo.textContent =
+        tournament.rounds > 0
+          ? 'Tournament: round ' + tournament.round + ' of ' + tournament.rounds
+          : '';
+    }
     els.startBtn.style.display = isHost ? 'inline-block' : 'none';
     els.startBtn.disabled = room.status !== 'lobby';
     show('lobby');
@@ -184,6 +202,31 @@
         els.lobbyMsg.textContent = res.error;
       } else {
         els.lobbyMsg.textContent = 'Settings updated — everyone must ready up again.';
+      }
+    });
+  });
+
+  els.applyTournament.addEventListener('click', function () {
+    if (!room) {
+      return;
+    }
+    socket.emit(
+      'room:tournament',
+      { rounds: Number(els.tournamentSelect.value) || 0 },
+      function (res) {
+        if (res && res.error) {
+          els.lobbyMsg.textContent = res.error;
+        } else {
+          els.lobbyMsg.textContent = 'Tournament updated — everyone must ready up again.';
+        }
+      },
+    );
+  });
+
+  els.nextRound.addEventListener('click', function () {
+    socket.emit('room:next', {}, function (res) {
+      if (res && res.error) {
+        els.resultsNote.textContent = res.error;
       }
     });
   });
@@ -385,6 +428,61 @@
     hideOverlay();
     show('results');
     els.resultList.innerHTML = '';
+    if (payload.tournament && payload.tournament.rounds > 0) {
+      const totals = payload.tournament.totals || {};
+      const standings = Object.keys(totals)
+        .map(function (userId) {
+          const player = room
+            ? room.players.find(function (p) {
+                return p.userId === userId;
+              })
+            : null;
+          return {
+            userId: userId,
+            name: player ? player.name : 'Player',
+            total: totals[userId] || 0,
+          };
+        })
+        .sort(function (a, b) {
+          return b.total - a.total;
+        });
+      standings.forEach(function (entry, index) {
+        const li = document.createElement('li');
+        const head = document.createElement('div');
+        head.className = 'result-head';
+        const rank = document.createElement('span');
+        rank.className = 'rank';
+        rank.textContent = '#' + (index + 1);
+        const name = document.createElement('span');
+        name.className = 'name';
+        name.textContent = entry.name + (entry.userId === myUid ? ' (you)' : '');
+        const total = document.createElement('strong');
+        total.textContent = entry.total;
+        head.appendChild(rank);
+        head.appendChild(name);
+        head.appendChild(total);
+        li.appendChild(head);
+        els.resultList.appendChild(li);
+      });
+      els.resultsNote.textContent = payload.tournament.complete
+        ? 'Final standings after ' + payload.tournament.rounds + ' rounds.'
+        : 'Round ' +
+          payload.tournament.round +
+          ' of ' +
+          payload.tournament.rounds +
+          ' — cumulative standings.';
+      const isHost = room && room.hostId === myUid;
+      els.nextRound.style.display =
+        isHost && !payload.tournament.complete ? 'inline-block' : 'none';
+      els.rematchBtn.style.display =
+        isHost && payload.tournament.complete ? 'inline-block' : 'none';
+      const tournamentChart = document.getElementById('party-percentile-chart');
+      if (tournamentChart) {
+        tournamentChart.innerHTML = '';
+      }
+      return;
+    }
+    els.nextRound.style.display = 'none';
     payload.results.forEach(function (entry, index) {
       const li = document.createElement('li');
       const head = document.createElement('div');

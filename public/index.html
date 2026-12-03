@@ -11,6 +11,21 @@
         >The Arithmetic Game is a fast-paced speed drill where you are given two
         minutes to solve as many arithmetic problems as you can.</p
       >
+      <p
+        >If you have any questions, please contact the site administrator.</p
+      >
+      <p id="profile">
+        Playing as
+        <input id="display-name" type="text" maxlength="24" placeholder="Player" />
+        <a href="stats.html">My stats &amp; leaderboard →</a>
+      </p>
+      <p id="presets">
+        Difficulty preset:
+        <button type="button" data-preset="easy">Easy</button>
+        <button type="button" data-preset="medium" class="active">Medium</button>
+        <button type="button" data-preset="hard">Hard</button>
+        <button type="button" data-preset="expert">Expert</button>
+      </p>
       <form class="game-options">
         <dl>
           <dt>
@@ -197,6 +212,18 @@
         </p>
         <input type="submit" value="Start" />
       </form>
+      <div id="multiplayer">
+        <h2>Play with a friend</h2>
+        <p class="hint"
+          >Create a party with the settings above, or join one with a code.</p
+        >
+        <button type="button" id="create-party">Create party</button>
+        <span class="join-row">
+          <input id="join-code" type="text" maxlength="8" placeholder="CODE" />
+          <button type="button" id="join-party">Join party</button>
+        </span>
+        <p id="multiplayer-msg" class="msg"></p>
+      </div>
       <div id="leaderboard">
         <h2>Leaderboard</h2>
         <ol id="scores"></ol>
@@ -217,6 +244,7 @@
         <div class="end">
           <p class="correct">Score: 0</p>
           <p class="best"></p>
+          <p class="percentiles"></p>
           <p>
             <a href="#" class="try-again">Try again</a>
             or <a href="#" class="change-settings">change settings</a>.
@@ -225,12 +253,151 @@
       </div>
     </div>
 
+    <div id="invite-toast" class="toast" style="display: none">
+      <span id="invite-text"></span>
+      <button type="button" id="invite-accept">Join</button>
+      <button type="button" id="invite-dismiss">×</button>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="identity.js"></script>
+    <script src="game-core.js"></script>
     <script src="app.js"></script>
     <script>
       const welcome = document.getElementById('welcome');
       const game = document.getElementById('game');
       const form = document.querySelector('.game-options');
       let lastOptions = null;
+
+      const nameInput = document.getElementById('display-name');
+      nameInput.value = Identity.getName();
+      nameInput.addEventListener('input', function () {
+        Identity.setName(nameInput.value);
+      });
+
+      function hasAnyOp(options) {
+        return (
+          options.add ||
+          options.sub ||
+          options.mul ||
+          options.div ||
+          options.sq ||
+          options.cube ||
+          options.sqrt ||
+          options.cbrt ||
+          options.binom ||
+          options.subst ||
+          options.dts
+        );
+      }
+
+      function setMsg(text) {
+        document.getElementById('multiplayer-msg').textContent = text;
+      }
+
+      const PRESET_BASE = Identity.defaultSettings();
+      const PRESETS = {
+        easy: Object.assign({}, PRESET_BASE, {
+          add_left_max: 20,
+          add_right_max: 20,
+          mul_left_max: 6,
+          mul_right_max: 20,
+          duration: 120,
+        }),
+        medium: Object.assign({}, PRESET_BASE),
+        hard: Object.assign({}, PRESET_BASE, {
+          add_left_max: 200,
+          add_right_max: 200,
+          mul_left_min: 3,
+          mul_left_max: 20,
+          mul_right_min: 3,
+          mul_right_max: 200,
+          duration: 120,
+        }),
+        expert: Object.assign({}, PRESET_BASE, {
+          add_left_max: 200,
+          add_right_max: 200,
+          mul_left_min: 3,
+          mul_left_max: 20,
+          mul_right_min: 3,
+          mul_right_max: 200,
+          duration: 120,
+          sq: true,
+          cube: true,
+          sqrt: true,
+          cbrt: true,
+          binom: true,
+          subst: true,
+          dts: true,
+        }),
+      };
+
+      const FORM_OP_KEYS = [
+        'add',
+        'sub',
+        'mul',
+        'div',
+        'sq',
+        'cube',
+        'sqrt',
+        'cbrt',
+        'binom',
+        'subst',
+        'dts',
+      ];
+      const FORM_SELECT_KEYS = ['duration', 'subst_degree', 'subst_mode'];
+      const FORM_RANGE_IDS = [
+        'add_left_min', 'add_left_max', 'add_right_min', 'add_right_max',
+        'mul_left_min', 'mul_left_max', 'mul_right_min', 'mul_right_max',
+        'sq_min', 'sq_max', 'cube_min', 'cube_max', 'sqrt_min', 'sqrt_max',
+        'cbrt_min', 'cbrt_max', 'binom_n_min', 'binom_n_max', 'binom_k_min',
+        'binom_k_max', 'subst_x_min', 'subst_x_max', 'subst_coef_min',
+        'subst_coef_max', 'dts_left_min', 'dts_left_max', 'dts_right_min',
+        'dts_right_max',
+      ];
+
+      function applySettingsToForm(settings) {
+        FORM_OP_KEYS.forEach(function (key) {
+          if (form[key]) {
+            form[key].checked = Boolean(settings[key]);
+          }
+        });
+        FORM_SELECT_KEYS.forEach(function (key) {
+          if (form[key]) {
+            form[key].value = String(settings[key]);
+          }
+        });
+        FORM_RANGE_IDS.forEach(function (id) {
+          const el = document.getElementById(id);
+          if (el) {
+            el.value = settings[id];
+          }
+        });
+      }
+
+      function applyPreset(name) {
+        if (!PRESETS[name]) {
+          return;
+        }
+        applySettingsToForm(PRESETS[name]);
+        document.querySelectorAll('#presets button').forEach(function (button) {
+          button.classList.toggle('active', button.dataset.preset === name);
+        });
+        setMsg('');
+      }
+
+      document.getElementById('presets').addEventListener('click', function (event) {
+        const button = event.target.closest('button');
+        if (button) {
+          applyPreset(button.dataset.preset);
+        }
+      });
+
+      form.addEventListener('change', function () {
+        document.querySelectorAll('#presets button').forEach(function (button) {
+          button.classList.remove('active');
+        });
+      });
 
       function num(id) {
         return parseInt(document.getElementById(id).value, 10);
@@ -411,6 +578,42 @@
         answer.disabled = false;
         answer.value = '';
         game.querySelector('.best').textContent = '';
+        game.querySelector('.percentiles').textContent = '';
+      }
+
+      function submitSolo(score, options) {
+        const el = game.querySelector('.percentiles');
+        el.textContent = 'Ranking…';
+        const settings = {};
+        Object.keys(options).forEach(function (key) {
+          if (key !== 'onEnd' && key !== 'onScore' && key !== 'onTick') {
+            settings[key] = options[key];
+          }
+        });
+        Identity.api('/games', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            uid: Identity.getUid(),
+            name: Identity.ensureName(),
+            settings: settings,
+            score: score,
+            mode: 'solo',
+          }),
+        }).then(function (data) {
+          if (data && data.isDefault && data.percentiles) {
+            el.textContent =
+              'Ranked — better than ' +
+              data.percentiles.userBase +
+              '% of players here and ' +
+              data.percentiles.world +
+              '% worldwide.';
+          } else if (data && !data.isDefault) {
+            el.textContent = 'Custom settings — not ranked, so no percentile.';
+          } else {
+            el.textContent = '';
+          }
+        });
       }
 
       function start(options) {
@@ -423,6 +626,7 @@
             onEnd: function (result) {
               saveScore(result.score, options);
               updateBest();
+              submitSolo(result.score, options);
             },
           }),
         );
@@ -431,23 +635,35 @@
       form.addEventListener('submit', function (e) {
         e.preventDefault();
         const options = readOptions();
-        const anySelected =
-          options.add ||
-          options.sub ||
-          options.mul ||
-          options.div ||
-          options.sq ||
-          options.cube ||
-          options.sqrt ||
-          options.cbrt ||
-          options.binom ||
-          options.subst ||
-          options.dts;
-        if (!anySelected) {
+        if (!hasAnyOp(options)) {
           alert('Please select at least one operation.');
           return;
         }
         start(options);
+      });
+
+      document.getElementById('create-party').addEventListener('click', function () {
+        const options = readOptions();
+        if (!hasAnyOp(options)) {
+          setMsg('Select at least one operation first.');
+          return;
+        }
+        Identity.ensureName();
+        try {
+          sessionStorage.setItem('zb_pending_settings', JSON.stringify(options));
+        } catch (err) {
+          /* ignore */
+        }
+        window.location.href = 'party.html?create=1';
+      });
+
+      document.getElementById('join-party').addEventListener('click', function () {
+        const code = document.getElementById('join-code').value.trim().toUpperCase();
+        if (!/^[A-Z0-9]{4,8}$/.test(code)) {
+          setMsg('Enter a valid party code.');
+          return;
+        }
+        window.location.href = 'party.html?code=' + encodeURIComponent(code);
       });
 
       game.querySelector('.try-again').addEventListener('click', function (e) {
@@ -469,6 +685,33 @@
         }
         renderLeaderboard();
       });
+
+      (function initInvites() {
+        if (/\bnosock\b/.test(window.location.search)) {
+          return;
+        }
+        if (typeof io !== 'function') {
+          return;
+        }
+        let socket;
+        try {
+          socket = io({ auth: { uid: Identity.getUid(), name: Identity.ensureName() } });
+        } catch (err) {
+          return;
+        }
+        socket.on('invite', function (payload) {
+          const toast = document.getElementById('invite-toast');
+          document.getElementById('invite-text').textContent =
+            payload.fromName + ' invited you to a party (' + payload.code + ').';
+          toast.style.display = 'flex';
+          document.getElementById('invite-accept').onclick = function () {
+            window.location.href = 'party.html?code=' + encodeURIComponent(payload.code);
+          };
+          document.getElementById('invite-dismiss').onclick = function () {
+            toast.style.display = 'none';
+          };
+        });
+      })();
 
       renderLeaderboard();
     </script>

@@ -1,0 +1,195 @@
+(function () {
+  Identity.ensureName();
+  const myUid = Identity.getUid();
+  let currentDuration = 120;
+
+  function card(label, value) {
+    const div = document.createElement('div');
+    div.className = 'card';
+    const valueEl = document.createElement('div');
+    valueEl.className = 'value';
+    valueEl.textContent = value;
+    const labelEl = document.createElement('div');
+    labelEl.className = 'label';
+    labelEl.textContent = label;
+    div.appendChild(valueEl);
+    div.appendChild(labelEl);
+    return div;
+  }
+
+  function renderCards(stats) {
+    const cards = document.getElementById('cards');
+    cards.innerHTML = '';
+    cards.appendChild(card('Games', stats.totalGames));
+    cards.appendChild(card('Average', stats.average === null ? '–' : stats.average));
+    cards.appendChild(card('Median', stats.median === null ? '–' : stats.median));
+    cards.appendChild(card('Streak', stats.streak + 'd'));
+    [30, 60, 120].forEach(function (duration) {
+      const best = stats.bestByDuration[duration];
+      cards.appendChild(card('Best ' + duration + 's', best === null ? '–' : best));
+    });
+
+    const line = document.getElementById('percentile-line');
+    if (stats.defaultPercentiles) {
+      const p = stats.defaultPercentiles;
+      line.textContent =
+        'Best ranked game: ' +
+        p.score +
+        ' on ' +
+        p.duration +
+        's — better than ' +
+        p.userBase +
+        '% of players here and ' +
+        p.world +
+        '% worldwide.';
+    } else {
+      line.textContent = 'No ranked (default settings) games yet, so no percentile.';
+    }
+  }
+
+  function renderCharts(stats) {
+    window.Charts.line(
+      document.getElementById('history-chart'),
+      stats.history.map(function (game) {
+        return game.score;
+      }),
+    );
+    const lastBucket = stats.distribution.length
+      ? stats.distribution[stats.distribution.length - 1].max
+      : 0;
+    window.Charts.bars(
+      document.getElementById('distribution-chart'),
+      stats.distribution.map(function (bucket) {
+        return { value: bucket.count };
+      }),
+      { caption: 'buckets of ' + stats.bucketSize + ' points (0–' + lastBucket + ')' },
+    );
+  }
+
+  function renderRecent(stats) {
+    const tbody = document.querySelector('#recent tbody');
+    tbody.innerHTML = '';
+    stats.history
+      .slice()
+      .reverse()
+      .slice(0, 10)
+      .forEach(function (game) {
+        const tr = document.createElement('tr');
+        [
+          new Date(game.playedAt).toLocaleString(),
+          game.duration + 's',
+          String(game.score),
+          game.isDefault ? 'ranked' : 'custom',
+        ].forEach(function (text) {
+          const td = document.createElement('td');
+          td.textContent = text;
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+  }
+
+  async function loadStats() {
+    const stats = await Identity.api('/stats?uid=' + encodeURIComponent(myUid) + '&t=' + Date.now());
+    document.getElementById('who').textContent =
+      stats && stats.user && stats.user.name ? 'Playing as ' + stats.user.name : '';
+    if (!stats || stats.totalGames === 0) {
+      document.getElementById('empty').style.display = 'block';
+      document.getElementById('content').style.display = 'none';
+      return;
+    }
+    document.getElementById('empty').style.display = 'none';
+    document.getElementById('content').style.display = 'block';
+    renderCards(stats);
+    renderCharts(stats);
+    renderRecent(stats);
+  }
+
+  function challenge(targetUid) {
+    try {
+      sessionStorage.setItem('zb_pending_settings', JSON.stringify(Identity.defaultSettings()));
+    } catch (e) {
+      /* ignore */
+    }
+    window.location.href = 'party.html?create=1&invite=' + encodeURIComponent(targetUid);
+  }
+
+  async function loadLeaderboard(duration) {
+    currentDuration = duration;
+    document.querySelectorAll('#lb-tabs button').forEach(function (button) {
+      button.classList.toggle('active', Number(button.dataset.d) === duration);
+    });
+    const data = await Identity.api('/leaderboard?duration=' + duration + '&t=' + Date.now());
+    const list = document.getElementById('leaderboard');
+    const empty = document.getElementById('lb-empty');
+    list.innerHTML = '';
+    if (!data || !data.rows.length) {
+      empty.style.display = 'block';
+      return;
+    }
+    empty.style.display = 'none';
+    data.rows.forEach(function (row, index) {
+      const li = document.createElement('li');
+      const pos = document.createElement('span');
+      pos.className = 'pos';
+      pos.textContent = '#' + (index + 1);
+      const name = document.createElement('span');
+      name.className = 'lname';
+      name.textContent = row.name + (row.userId === myUid ? ' (you)' : '');
+      const best = document.createElement('span');
+      best.className = 'best';
+      best.textContent = row.best;
+      const games = document.createElement('span');
+      games.className = 'hint';
+      games.textContent = row.games + ' games';
+      li.appendChild(pos);
+      li.appendChild(name);
+      li.appendChild(best);
+      li.appendChild(games);
+      if (row.userId !== myUid) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'challenge-btn';
+        button.textContent = 'Challenge';
+        button.addEventListener('click', function () {
+          challenge(row.userId);
+        });
+        li.appendChild(button);
+      }
+      list.appendChild(li);
+    });
+  }
+
+  document.getElementById('lb-tabs').addEventListener('click', function (event) {
+    const button = event.target.closest('button');
+    if (!button) {
+      return;
+    }
+    loadLeaderboard(Number(button.dataset.d));
+  });
+
+  (function initInvites() {
+    if (/\bnosock\b/.test(window.location.search)) {
+      return;
+    }
+    const socket = Identity.connectSocket();
+    if (!socket) {
+      return;
+    }
+    socket.on('invite', function (payload) {
+      const toast = document.getElementById('invite-toast');
+      document.getElementById('invite-text').textContent =
+        payload.fromName + ' invited you to a party (' + payload.code + ').';
+      toast.style.display = 'flex';
+      document.getElementById('invite-accept').onclick = function () {
+        window.location.href = 'party.html?code=' + encodeURIComponent(payload.code);
+      };
+      document.getElementById('invite-dismiss').onclick = function () {
+        toast.style.display = 'none';
+      };
+    });
+  })();
+
+  loadStats();
+  loadLeaderboard(currentDuration);
+})();

@@ -1,0 +1,432 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { DatabaseSync } = require('node:sqlite');
+const { normalize, settingsKey, isDefault, DEFAULT_DURATIONS } = require('./defaults');
+const { worldPercentile, percentileFromPairs, ANCHORS, WORLD_VERSION, WORLD_SOURCE } = require('./world');
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS games (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  settings TEXT NOT NULL,
+  settings_key TEXT NOT NULL,
+  duration INTEGER NOT NULL,
+  is_default INTEGER NOT NULL,
+  score INTEGER NOT NULL,
+  played_at INTEGER NOT NULL,
+  match_id TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_games_default ON games (is_default, duration, score);
+CREATE INDEX IF NOT EXISTS idx_games_user ON games (user_id, played_at);
+CREATE TABLE IF NOT EXISTS matches (
+  id TEXT PRIMARY KEY,
+  code TEXT,
+  settings TEXT NOT NULL,
+  duration INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  finished_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS match_players (
+  match_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  score INTEGER,
+  finished_at INTEGER,
+  PRIMARY KEY (match_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS world_reference (
+  duration INTEGER NOT NULL,
+  percentile REAL NOT NULL,
+  score REAL NOT NULL,
+  PRIMARY KEY (duration, percentile)
+);
+CREATE TABLE IF NOT EXISTS world_meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+`;
+
+function defaultDbPath() {
+  if (process.env.ZB_DB) {
+    return process.env.ZB_DB;
+  }
+  return path.join(__dirname, '..', 'data', 'zetamac.db');
+}
+
+function createDb(dbPath) {
+  const target = dbPath || defaultDbPath();
+  if (target !== ':memory:') {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+  }
+  const db = new DatabaseSync(target);
+  if (target !== ':memory:') {
+    try {
+      db.exec('PRAGMA journal_mode = WAL;');
+    } catch (e) {
+      /* ignore */
+    }
+  }
+  db.exec(SCHEMA);
+
+  (function seedWorldReference() {
+    const existing = db.prepare('SELECT value FROM world_meta WHERE key = ?').get('world_version');
+    if (existing && existing.value === WORLD_VERSION) {
+      return;
+    }
+    db.exec('DELETE FROM world_reference');
+    const insert = db.prepare(
+      'INSERT OR REPLACE INTO world_reference (duration, percentile, score) VALUES (?, ?, ?)',
+    );
+    Object.keys(ANCHORS).forEach(function (duration) {
+      ANCHORS[duration].forEach(function (pair) {
+        insert.run(Number(duration), pair[0], pair[1]);
+      });
+    });
+    const setMeta = db.prepare('INSERT OR REPLACE INTO world_meta (key, value) VALUES (?, ?)');
+    setMeta.run('world_version', WORLD_VERSION);
+    setMeta.run('world_source', WORLD_SOURCE);
+    setMeta.run('world_updated', new Date().toISOString());
+  })();
+
+  const stmts = {
+    upsertUser: db.prepare(
+      `INSERT INTO users (id, name, created_at, last_seen)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen`,
+    ),
+    getUser: db.prepare('SELECT id, name, created_at, last_seen FROM users WHERE id = ?'),
+    insertGame: db.prepare(
+      `INSERT INTO games (user_id, name, mode, settings, settings_key, duration, is_default, score, played_at, match_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ),
+    percentile: db.prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM games WHERE is_default = 1 AND duration = ? AND score < ?) AS below,
+         (SELECT COUNT(*) FROM games WHERE is_default = 1 AND duration = ? AND score = ?) AS equal,
+         (SELECT COUNT(*) FROM games WHERE is_default = 1 AND duration = ?) AS total`,
+    ),
+    worldRows: db.prepare(
+      'SELECT percentile, score FROM world_reference WHERE duration = ? ORDER BY percentile ASC',
+    ),
+    metaGet: db.prepare('SELECT value FROM world_meta WHERE key = ?'),
+    leaderboard: db.prepare(
+      `SELECT g.user_id AS userId,
+              COALESCE(u.name, g.name) AS name,
+              MAX(g.score) AS best,
+              COUNT(*) AS games
+       FROM games g
+       LEFT JOIN users u ON u.id = g.user_id
+       WHERE g.is_default = 1 AND g.duration = ?
+       GROUP BY g.user_id
+       ORDER BY best DESC, name ASC
+       LIMIT ?`,
+    ),
+    userGames: db.prepare(
+      'SELECT * FROM games WHERE user_id = ? ORDER BY played_at ASC, id ASC',
+    ),
+    insertMatch: db.prepare(
+      'INSERT INTO matches (id, code, settings, duration, created_at) VALUES (?, ?, ?, ?, ?)',
+    ),
+    insertMatchPlayer: db.prepare(
+      'INSERT INTO match_players (match_id, user_id, name) VALUES (?, ?, ?)',
+    ),
+    updateMatchPlayer: db.prepare(
+      'UPDATE match_players SET score = ?, finished_at = ? WHERE match_id = ? AND user_id = ?',
+    ),
+    matchPlayers: db.prepare(
+      'SELECT user_id AS userId, name, score, finished_at AS finishedAt FROM match_players WHERE match_id = ?',
+    ),
+    finishMatch: db.prepare('UPDATE matches SET finished_at = ? WHERE id = ?'),
+  };
+
+  function upsertUser(id, name, when) {
+    const now = when || Date.now();
+    const safeName = String(name || 'Player').slice(0, 24);
+    stmts.upsertUser.run(String(id), safeName, now, now);
+    return { id: String(id), name: safeName };
+  }
+
+  function getUser(id) {
+    return stmts.getUser.get(String(id)) || null;
+  }
+
+  function recordGame(input) {
+    const settings = normalize(input.settings);
+    const playedAt = input.playedAt || Date.now();
+    const userId = String(input.userId);
+    const name = String(input.name || 'Player').slice(0, 24);
+    const isDef = isDefault(settings) ? 1 : 0;
+    const result = stmts.insertGame.run(
+      userId,
+      name,
+      String(input.mode || 'solo'),
+      JSON.stringify(settings),
+      settingsKey(settings),
+      settings.duration,
+      isDef,
+      Math.max(0, Math.floor(Number(input.score) || 0)),
+      playedAt,
+      input.matchId || null,
+    );
+    return {
+      id: Number(result.lastInsertRowid),
+      isDefault: Boolean(isDef),
+      duration: settings.duration,
+      settings: settings,
+    };
+  }
+
+  function percentile(score, duration) {
+    const row = stmts.percentile.get(duration, score, duration, score, duration);
+    const total = Number(row.total) || 0;
+    const below = Number(row.below) || 0;
+    const equal = Number(row.equal) || 0;
+    return {
+      total: total,
+      percentile:
+        total > 0 ? Math.round(((below + 0.5 * equal) / total) * 1000) / 10 : null,
+    };
+  }
+
+  function percentilesFor(score, duration) {
+    const local = percentile(score, duration);
+    const rows = stmts.worldRows.all(duration);
+    const world = rows.length
+      ? percentileFromPairs(
+          rows.map(function (row) {
+            return [row.percentile, row.score];
+          }),
+          score,
+        )
+      : worldPercentile(score, duration);
+    return {
+      userBase: local.percentile,
+      userBaseSample: local.total,
+      world: world,
+    };
+  }
+
+  function worldReference(duration) {
+    const rows = stmts.worldRows.all(duration);
+    const version = stmts.metaGet.get('world_version');
+    const source = stmts.metaGet.get('world_source');
+    const updated = stmts.metaGet.get('world_updated');
+    return {
+      duration: Number(duration),
+      anchors: rows.map(function (row) {
+        return { percentile: Number(row.percentile), score: Number(row.score) };
+      }),
+      version: version ? version.value : null,
+      source: source ? source.value : null,
+      updated: updated ? updated.value : null,
+    };
+  }
+
+  function leaderboard(duration, limit) {
+    return stmts.leaderboard.all(duration, limit || 50).map(function (row) {
+      return {
+        userId: row.userId,
+        name: row.name,
+        best: Number(row.best),
+        games: Number(row.games),
+      };
+    });
+  }
+
+  function userGames(userId) {
+    return stmts.userGames.all(String(userId)).map(function (row) {
+      return {
+        id: Number(row.id),
+        userId: row.user_id,
+        name: row.name,
+        mode: row.mode,
+        settings: JSON.parse(row.settings),
+        settingsKey: row.settings_key,
+        duration: Number(row.duration),
+        isDefault: Boolean(row.is_default),
+        score: Number(row.score),
+        playedAt: Number(row.played_at),
+        matchId: row.match_id,
+      };
+    });
+  }
+
+  function createMatch(input) {
+    const settings = normalize(input.settings);
+    stmts.insertMatch.run(
+      String(input.id),
+      input.code || null,
+      JSON.stringify(settings),
+      settings.duration,
+      input.when || Date.now(),
+    );
+    (input.players || []).forEach(function (player) {
+      stmts.insertMatchPlayer.run(String(input.id), String(player.id), String(player.name).slice(0, 24));
+    });
+  }
+
+  function setMatchPlayerScore(matchId, userId, score, when) {
+    stmts.updateMatchPlayer.run(
+      Math.max(0, Math.floor(Number(score) || 0)),
+      when || Date.now(),
+      String(matchId),
+      String(userId),
+    );
+  }
+
+  function matchPlayers(matchId) {
+    return stmts.matchPlayers.all(String(matchId)).map(function (row) {
+      return {
+        userId: row.userId,
+        name: row.name,
+        score: row.score === null ? null : Number(row.score),
+        finishedAt: row.finishedAt === null ? null : Number(row.finishedAt),
+      };
+    });
+  }
+
+  function finishMatch(matchId, when) {
+    stmts.finishMatch.run(when || Date.now(), String(matchId));
+  }
+
+  function computeStats(userId) {
+    const games = userGames(userId);
+    const user = getUser(userId);
+    const totalGames = games.length;
+    const bestByDuration = {};
+    const countByDuration = {};
+    DEFAULT_DURATIONS.forEach(function (d) {
+      bestByDuration[d] = null;
+      countByDuration[d] = 0;
+    });
+    games.forEach(function (game) {
+      if (DEFAULT_DURATIONS.indexOf(game.duration) !== -1) {
+        countByDuration[game.duration]++;
+        if (bestByDuration[game.duration] === null || game.score > bestByDuration[game.duration]) {
+          bestByDuration[game.duration] = game.score;
+        }
+      }
+    });
+
+    const scores = games.map(function (g) {
+      return g.score;
+    });
+    const average = totalGames
+      ? Math.round((scores.reduce(function (a, b) { return a + b; }, 0) / totalGames) * 10) / 10
+      : null;
+    let median = null;
+    if (totalGames) {
+      const sorted = scores.slice().sort(function (a, b) { return a - b; });
+      const mid = Math.floor(sorted.length / 2);
+      median = sorted.length % 2 ? sorted[mid] : Math.round(((sorted[mid - 1] + sorted[mid]) / 2) * 10) / 10;
+    }
+
+    const days = {};
+    games.forEach(function (g) {
+      const key = new Date(g.playedAt).toISOString().slice(0, 10);
+      days[key] = true;
+    });
+    const dayList = Object.keys(days).sort().reverse();
+    let streak = 0;
+    if (dayList.length) {
+      const today = new Date();
+      const todayKey = today.toISOString().slice(0, 10);
+      const yesterday = new Date(today.getTime() - 86400000).toISOString().slice(0, 10);
+      if (dayList[0] === todayKey || dayList[0] === yesterday) {
+        let cursor = new Date(dayList[0] + 'T00:00:00Z');
+        for (let i = 0; i < dayList.length; i++) {
+          const expected = cursor.toISOString().slice(0, 10);
+          if (dayList[i] === expected) {
+            streak++;
+            cursor = new Date(cursor.getTime() - 86400000);
+          } else {
+            break;
+          }
+        }
+      }
+    }
+
+    const history = games.slice(-60).map(function (g) {
+      return {
+        score: g.score,
+        playedAt: g.playedAt,
+        duration: g.duration,
+        isDefault: g.isDefault,
+        mode: g.mode,
+      };
+    });
+
+    const bucketSize = 10;
+    const maxScore = scores.length ? Math.max.apply(null, scores) : 0;
+    const bucketCount = Math.floor(maxScore / bucketSize) + 1;
+    const distribution = [];
+    for (let i = 0; i < bucketCount; i++) {
+      distribution.push({ min: i * bucketSize, max: (i + 1) * bucketSize - 1, count: 0 });
+    }
+    scores.forEach(function (score) {
+      const index = Math.floor(score / bucketSize);
+      distribution[index].count++;
+    });
+
+    let bestDefault = null;
+    games.forEach(function (g) {
+      if (g.isDefault && (bestDefault === null || g.score > bestDefault.score)) {
+        bestDefault = g;
+      }
+    });
+    const defaultPercentiles = bestDefault
+      ? Object.assign({ score: bestDefault.score, duration: bestDefault.duration }, percentilesFor(bestDefault.score, bestDefault.duration))
+      : null;
+
+    const latest = games.length ? games[games.length - 1] : null;
+
+    return {
+      user: user ? { id: user.id, name: user.name } : { id: userId, name: null },
+      totalGames: totalGames,
+      bestByDuration: bestByDuration,
+      countByDuration: countByDuration,
+      average: average,
+      median: median,
+      streak: streak,
+      latest: latest
+        ? { score: latest.score, playedAt: latest.playedAt, duration: latest.duration, isDefault: latest.isDefault }
+        : null,
+      history: history,
+      distribution: distribution,
+      bucketSize: bucketSize,
+      defaultPercentiles: defaultPercentiles,
+    };
+  }
+
+  function close() {
+    db.close();
+  }
+
+  return {
+    raw: db,
+    upsertUser: upsertUser,
+    getUser: getUser,
+    recordGame: recordGame,
+    percentile: percentile,
+    percentilesFor: percentilesFor,
+    worldReference: worldReference,
+    leaderboard: leaderboard,
+    userGames: userGames,
+    createMatch: createMatch,
+    setMatchPlayerScore: setMatchPlayerScore,
+    matchPlayers: matchPlayers,
+    finishMatch: finishMatch,
+    computeStats: computeStats,
+    close: close,
+  };
+}
+
+module.exports = { createDb, defaultDbPath };

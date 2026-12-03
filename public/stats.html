@@ -1,0 +1,64 @@
+<!doctype html>
+<html>
+  <head>
+    <title>My progress - Arithmetic Game</title>
+    <link href="app.css" rel="stylesheet" />
+  </head>
+  <body id="stats-page">
+    <div class="view" style="width: 680px">
+      <p class="back"><a href="index.html">← Home</a></p>
+      <h1>My progress</h1>
+      <p id="who" class="hint"></p>
+
+      <p id="empty" class="hint" style="display: none"
+        >No games yet. Play a ranked (default settings) game to build your
+        stats.</p
+      >
+
+      <div id="content" style="display: none">
+        <div id="cards" class="cards"></div>
+        <p id="percentile-line" class="hint"></p>
+        <p class="hint" style="margin-top: -6px"
+          >World percentile is an estimate from public ZetaLog leaderboards and
+          community-reported score bands, not official Zetamac data.</p
+        >
+        <div class="chart">
+          <h3>Score history</h3>
+          <div id="history-chart"></div>
+        </div>
+        <div class="chart">
+          <h3>Your score distribution</h3>
+          <div id="distribution-chart"></div>
+        </div>
+        <h2>Recent games</h2>
+        <table id="recent">
+          <thead>
+            <tr><th>When</th><th>Length</th><th>Score</th><th>Type</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <h2>Global leaderboard</h2>
+      <p class="hint">Best ranked scores on default settings. Challenge a player to a party.</p>
+      <div class="tabs" id="lb-tabs">
+        <button type="button" data-d="30">30s</button>
+        <button type="button" data-d="60">60s</button>
+        <button type="button" data-d="120" class="active">120s</button>
+      </div>
+      <ol id="leaderboard" class="leaderboard-list"></ol>
+      <p id="lb-empty" class="hint" style="display: none">No ranked games yet.</p>
+    </div>
+
+    <div id="invite-toast" class="toast" style="display: none">
+      <span id="invite-text"></span>
+      <button type="button" id="invite-accept">Join</button>
+      <button type="button" id="invite-dismiss">×</button>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="identity.js"></script>
+    <script src="charts.js"></script>
+    <script src="stats.js"></script>
+  </body>
+</html>

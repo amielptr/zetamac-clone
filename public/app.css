@@ -1,0 +1,390 @@
+html {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font:
+    14px 'Helvetica Neue',
+    Arial,
+    Helvetica,
+    sans-serif;
+  margin: 0;
+  padding: 0;
+}
+
+a:link,
+a:visited,
+a:hover,
+a:active {
+  color: #0044cc;
+}
+
+#welcome {
+  width: 440px;
+  padding: 20px;
+  margin: 0 auto;
+  background-color: #dddddd;
+  overflow: hidden;
+  zoom: 1;
+}
+#welcome input[type='text'] {
+  text-align: right;
+  width: 34px;
+  margin: 0 2px;
+}
+#welcome input[type='submit'] {
+  float: right;
+}
+
+#game {
+  min-height: 300px;
+}
+#game span.left,
+#game span.correct {
+  font-size: 18px;
+  position: absolute;
+  top: 20px;
+}
+#game span.left {
+  left: 20px;
+}
+#game span.correct {
+  right: 20px;
+}
+#game .banner {
+  text-align: center;
+  margin-top: 240px;
+  padding: 10px 0;
+  line-height: 54px;
+  font-size: 36px;
+  background-color: #dddddd;
+}
+#game .banner .end {
+  display: none;
+}
+#game .banner p {
+  font-size: 14px;
+  line-height: 24px;
+  margin: 0;
+}
+#game .banner p.correct {
+  font-size: 36px;
+  line-height: 56px;
+}
+#game .banner.wide {
+  height: auto;
+}
+#game .banner input {
+  font-size: 36px;
+  font-family: inherit;
+  width: 180px;
+}
+
+dd {
+  margin-bottom: 0.5em;
+}
+
+table th {
+  text-align: left;
+}
+
+#leaderboard {
+  margin-top: 20px;
+  border-top: 1px solid #bbbbbb;
+  padding-top: 10px;
+}
+#leaderboard h2 {
+  font-size: 18px;
+  margin: 0 0 8px;
+}
+#leaderboard ol {
+  margin: 0;
+  padding-left: 24px;
+}
+#leaderboard li {
+  margin-bottom: 8px;
+}
+#leaderboard .meta {
+  color: #555555;
+  font-size: 12px;
+}
+#leaderboard button {
+  font-family: inherit;
+}
+
+#profile {
+  margin: 0 0 10px;
+}
+#profile input {
+  font-family: inherit;
+  width: 130px;
+  margin: 0 4px;
+}
+#profile a {
+  margin-left: 8px;
+}
+
+#multiplayer {
+  margin-top: 16px;
+  border-top: 1px solid #bbbbbb;
+  padding-top: 10px;
+}
+#multiplayer h2 {
+  font-size: 16px;
+  margin: 0 0 4px;
+}
+#multiplayer .hint {
+  margin: 0 0 8px;
+  color: #555555;
+}
+#multiplayer button,
+#leaderboard button {
+  font-family: inherit;
+}
+.join-row {
+  display: inline-block;
+  margin-left: 8px;
+}
+.join-row input {
+  width: 70px;
+  text-transform: uppercase;
+  text-align: center;
+  font-family: inherit;
+}
+.msg {
+  color: #a03000;
+  min-height: 18px;
+  margin: 6px 0 0;
+}
+
+.toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  max-width: 320px;
+  background: #222222;
+  color: #ffffff;
+  padding: 10px 12px;
+  border-radius: 6px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  z-index: 1000;
+}
+.toast button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* Party + stats layout */
+.view {
+  width: 560px;
+  max-width: calc(100% - 40px);
+  margin: 30px auto;
+  padding: 20px;
+  background-color: #dddddd;
+}
+.view h1 {
+  margin-top: 0;
+}
+.back {
+  margin: 0 0 8px;
+}
+.code {
+  font-family: 'Courier New', monospace;
+  letter-spacing: 4px;
+  background: #ffffff;
+  padding: 2px 10px;
+  border-radius: 4px;
+  font-size: 28px;
+  vertical-align: middle;
+}
+.settings-line {
+  color: #333333;
+  font-size: 13px;
+  word-wrap: break-word;
+}
+.player-list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0;
+}
+.player-list li {
+  display: flex;
+  justify-content: space-between;
+  background: #eeeeee;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border-radius: 4px;
+}
+.badge {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  color: #ffffff;
+}
+.badge.ok {
+  background: #1f8a3b;
+}
+.badge.wait {
+  background: #999999;
+}
+.party-actions {
+  margin: 12px 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.party-actions button {
+  font-family: inherit;
+  font-size: 14px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+.opponents {
+  position: absolute;
+  top: 52px;
+  right: 20px;
+  text-align: right;
+  font-size: 13px;
+}
+.opponent {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 96px;
+  font-weight: bold;
+  z-index: 2000;
+}
+.result-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.result-list li {
+  background: #eeeeee;
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+}
+.result-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.result-head .rank {
+  font-weight: bold;
+  color: #555555;
+}
+.result-head .name {
+  flex: 1;
+}
+.result-head strong {
+  font-size: 22px;
+}
+
+/* Stats dashboard */
+#stats-page .cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+#stats-page .card {
+  background: #eeeeee;
+  border-radius: 6px;
+  padding: 10px;
+  text-align: center;
+}
+#stats-page .card .value {
+  font-size: 26px;
+  font-weight: bold;
+}
+#stats-page .card .label {
+  font-size: 12px;
+  color: #555555;
+}
+#stats-page .chart {
+  margin: 18px 0;
+}
+#stats-page .chart h3 {
+  font-size: 15px;
+  margin: 0 0 6px;
+}
+.leaderboard-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.leaderboard-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #cccccc;
+}
+.leaderboard-list li .pos {
+  width: 32px;
+  color: #555555;
+}
+.leaderboard-list li .lname {
+  flex: 1;
+}
+.leaderboard-list li .best {
+  font-weight: bold;
+}
+.challenge-btn {
+  font-family: inherit;
+  font-size: 12px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+.tabs {
+  margin: 10px 0;
+}
+.tabs button {
+  font-family: inherit;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+.tabs button.active {
+  font-weight: bold;
+}
+
+#stats-page table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+}
+#stats-page table th,
+#stats-page table td {
+  text-align: left;
+  padding: 4px 6px;
+  border-bottom: 1px solid #cccccc;
+}
+
+#presets {
+  margin: 0 0 10px;
+}
+#presets button {
+  font-family: inherit;
+  margin-right: 4px;
+  cursor: pointer;
+}
+#presets button.active {
+  background: #0044cc;
+  color: #ffffff;
+  border-color: #0044cc;
+  font-weight: bold;
+}

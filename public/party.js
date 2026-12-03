@@ -1,0 +1,331 @@
+(function () {
+  const params = new URLSearchParams(window.location.search);
+  const codeParam = params.get('code');
+  const isCreate = params.get('create') === '1';
+  const inviteUid = params.get('invite');
+
+  const els = {
+    lobby: document.getElementById('lobby'),
+    game: document.getElementById('game'),
+    results: document.getElementById('results'),
+    code: document.getElementById('party-code'),
+    copyStatus: document.getElementById('copy-status'),
+    settingsSummary: document.getElementById('settings-summary'),
+    playerList: document.getElementById('player-list'),
+    readyBtn: document.getElementById('ready-btn'),
+    startBtn: document.getElementById('start-btn'),
+    copyLinkBtn: document.getElementById('copy-link-btn'),
+    lobbyMsg: document.getElementById('lobby-msg'),
+    opponents: document.getElementById('opponents'),
+    resultList: document.getElementById('result-list'),
+    resultsNote: document.getElementById('results-note'),
+    rematchBtn: document.getElementById('rematch-btn'),
+    overlay: document.getElementById('overlay'),
+    overlayText: document.getElementById('overlay-text'),
+  };
+
+  const myUid = Identity.getUid();
+  Identity.ensureName();
+  const socket = Identity.connectSocket();
+  if (!socket) {
+    els.lobbyMsg.textContent =
+      'Multiplayer needs the game server. Run "npm start" and open http://localhost:3000.';
+    return;
+  }
+
+  let room = null;
+  let ready = false;
+
+  function describe(s) {
+    const parts = [];
+    if (s.add) parts.push('add ' + s.add_left_min + '-' + s.add_left_max + ' + ' + s.add_right_min + '-' + s.add_right_max);
+    if (s.sub) parts.push('sub');
+    if (s.mul) parts.push('mul ' + s.mul_left_min + '-' + s.mul_left_max + ' × ' + s.mul_right_min + '-' + s.mul_right_max);
+    if (s.div) parts.push('div');
+    if (s.sq) parts.push('n² ' + s.sq_min + '-' + s.sq_max);
+    if (s.cube) parts.push('n³ ' + s.cube_min + '-' + s.cube_max);
+    if (s.sqrt) parts.push('√ ' + s.sqrt_min + '-' + s.sqrt_max);
+    if (s.cbrt) parts.push('∛ ' + s.cbrt_min + '-' + s.cbrt_max);
+    if (s.binom) parts.push('C(n,k) n ' + s.binom_n_min + '-' + s.binom_n_max + ' k ' + s.binom_k_min + '-' + s.binom_k_max);
+    if (s.subst) parts.push('subst ' + (s.subst_degree === 1 ? 'linear' : s.subst_degree === 2 ? 'quadratic' : 'mixed') + ' ' + (s.subst_mode === 1 ? "f'(x)" : s.subst_mode === 2 ? "f(x)/f'(x)" : 'f(x)'));
+    if (s.dts) parts.push('a²−b² ' + s.dts_left_min + '-' + s.dts_left_max);
+    return (s.duration || 120) + 's · ' + (parts.length ? parts.join(', ') : 'none');
+  }
+
+  function show(view) {
+    els.lobby.style.display = view === 'lobby' ? 'block' : 'none';
+    els.game.style.display = view === 'game' ? 'block' : 'none';
+    els.results.style.display = view === 'results' ? 'block' : 'none';
+  }
+
+  function showOverlay(text) {
+    els.overlayText.textContent = text;
+    els.overlay.style.display = 'flex';
+  }
+
+  function hideOverlay() {
+    els.overlay.style.display = 'none';
+  }
+
+  function renderLobby() {
+    if (!room) {
+      return;
+    }
+    els.code.textContent = room.code;
+    els.settingsSummary.textContent = describe(room.settings);
+    els.playerList.innerHTML = '';
+    const me = room.players.find(function (p) {
+      return p.userId === myUid;
+    });
+    ready = Boolean(me && me.ready);
+    room.players.forEach(function (p) {
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent =
+        p.name +
+        (p.userId === myUid ? ' (you)' : '') +
+        (p.userId === room.hostId ? ' — host' : '');
+      const status = document.createElement('span');
+      status.className = 'badge ' + (p.ready ? 'ok' : 'wait');
+      status.textContent = p.connected ? (p.ready ? 'ready' : 'not ready') : 'offline';
+      li.appendChild(name);
+      li.appendChild(status);
+      els.playerList.appendChild(li);
+    });
+    els.readyBtn.textContent = ready ? 'Not ready' : "I'm ready";
+    const isHost = room.hostId === myUid;
+    els.startBtn.style.display = isHost ? 'inline-block' : 'none';
+    els.startBtn.disabled = room.status !== 'lobby';
+    show('lobby');
+  }
+
+  function applyRoom(next) {
+    room = next;
+    if (next.status === 'lobby') {
+      hideOverlay();
+      renderLobby();
+    }
+  }
+
+  els.readyBtn.addEventListener('click', function () {
+    if (!room) {
+      return;
+    }
+    socket.emit('room:ready', { ready: !ready, settings: room.settings }, function (res) {
+      if (res && res.error) {
+        els.lobbyMsg.textContent = res.error;
+      }
+    });
+  });
+
+  els.startBtn.addEventListener('click', function () {
+    els.lobbyMsg.textContent = '';
+    socket.emit('room:start', {}, function (res) {
+      if (res && res.error) {
+        els.lobbyMsg.textContent = res.error;
+      }
+    });
+  });
+
+  els.copyLinkBtn.addEventListener('click', function () {
+    if (!room) {
+      return;
+    }
+    const link = location.origin + '/party.html?code=' + room.code;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(link).then(
+        function () {
+          els.copyStatus.textContent = 'Invite link copied.';
+        },
+        function () {
+          els.copyStatus.textContent = link;
+        },
+      );
+    } else {
+      els.copyStatus.textContent = link;
+    }
+  });
+
+  els.rematchBtn.addEventListener('click', function () {
+    socket.emit('room:rematch', {}, function (res) {
+      if (res && res.error) {
+        els.resultsNote.textContent = res.error;
+      }
+    });
+  });
+
+  socket.on('connect', function () {
+    if (isCreate) {
+      let pending = {};
+      try {
+        pending = JSON.parse(sessionStorage.getItem('zb_pending_settings') || '{}');
+      } catch (e) {
+        pending = {};
+      }
+      const hasOp =
+        pending.add ||
+        pending.sub ||
+        pending.mul ||
+        pending.div ||
+        pending.sq ||
+        pending.cube ||
+        pending.sqrt ||
+        pending.cbrt ||
+        pending.binom ||
+        pending.subst ||
+        pending.dts;
+      if (!hasOp) {
+        pending = Identity.defaultSettings();
+      }
+      socket.emit('room:create', { settings: pending }, function (res) {
+        if (!res || res.error) {
+          els.lobbyMsg.textContent = (res && res.error) || 'Could not create party.';
+          return;
+        }
+        try {
+          history.replaceState(null, '', 'party.html?code=' + res.code);
+        } catch (e) {
+          /* history may be restricted on file:// */
+        }
+        applyRoom(res.room);
+        if (inviteUid) {
+          socket.emit('challenge:invite', { targetUid: inviteUid }, function (inv) {
+            els.lobbyMsg.textContent =
+              inv && inv.online
+                ? 'Invitation sent. Waiting for your friend…'
+                : 'Friend is offline — copy the invite link and send it to them.';
+          });
+        }
+      });
+    } else if (codeParam) {
+      socket.emit('room:join', { code: codeParam }, function (res) {
+        if (!res || res.error) {
+          els.lobbyMsg.textContent = (res && res.error) || 'Could not join party.';
+          return;
+        }
+        applyRoom(res.room);
+      });
+    } else {
+      window.location.href = 'index.html';
+    }
+  });
+
+  socket.on('room:state', applyRoom);
+
+  socket.on('match:start', function (payload) {
+    startMatch(payload);
+  });
+
+  socket.on('room:scores', function (payload) {
+    renderOpponents(payload.scores);
+  });
+
+  socket.on('match:results', function (payload) {
+    showResults(payload);
+  });
+
+  socket.on('connect_error', function () {
+    els.lobbyMsg.textContent = 'Could not reach the game server.';
+  });
+
+  function renderOpponents(scores) {
+    if (!room) {
+      return;
+    }
+    els.opponents.innerHTML = '';
+    room.players.forEach(function (p) {
+      const div = document.createElement('div');
+      div.className = 'opponent';
+      const label = document.createElement('span');
+      label.textContent = p.name + (p.userId === myUid ? ' (you)' : '');
+      const value = document.createElement('strong');
+      value.textContent = (scores && scores[p.userId]) || 0;
+      div.appendChild(label);
+      div.appendChild(value);
+      els.opponents.appendChild(div);
+    });
+  }
+
+  function resetGameView() {
+    els.game.querySelector('.left').textContent = 'Seconds left:';
+    els.game.querySelectorAll('.correct').forEach(function (el) {
+      el.textContent = 'Score: 0';
+    });
+    const answer = els.game.querySelector('.answer');
+    answer.disabled = false;
+    answer.value = '';
+    els.opponents.innerHTML = '';
+  }
+
+  function startMatch(payload) {
+    show('game');
+    resetGameView();
+    renderOpponents({});
+    let remaining = Math.max(1, Math.ceil((Number(payload.startInMs) || 0) / 1000));
+    showOverlay(String(remaining));
+    const countdown = setInterval(function () {
+      remaining -= 1;
+      if (remaining > 0) {
+        els.overlayText.textContent = String(remaining);
+      } else {
+        clearInterval(countdown);
+        hideOverlay();
+        runGame(payload);
+      }
+    }, 1000);
+  }
+
+  function runGame(payload) {
+    window.init(
+      Object.assign({}, payload.settings, {
+        duration: payload.duration,
+        seed: payload.seed,
+        showEnd: false,
+        onScore: function (score) {
+          socket.emit('room:score', { score: score });
+        },
+        onEnd: function (result) {
+          socket.emit('room:finish', { score: result.score }, function () {});
+          showOverlay('Waiting for other players…');
+        },
+      }),
+    );
+  }
+
+  function showResults(payload) {
+    hideOverlay();
+    show('results');
+    els.resultList.innerHTML = '';
+    payload.results.forEach(function (entry, index) {
+      const li = document.createElement('li');
+      const head = document.createElement('div');
+      head.className = 'result-head';
+      const rank = document.createElement('span');
+      rank.className = 'rank';
+      rank.textContent = '#' + (index + 1);
+      const name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = entry.name + (entry.userId === myUid ? ' (you)' : '');
+      const score = document.createElement('strong');
+      score.textContent = entry.score;
+      head.appendChild(rank);
+      head.appendChild(name);
+      head.appendChild(score);
+      li.appendChild(head);
+      if (entry.percentiles) {
+        const p = document.createElement('div');
+        p.className = 'hint';
+        p.textContent =
+          'Better than ' +
+          entry.percentiles.userBase +
+          '% of players here, ' +
+          entry.percentiles.world +
+          '% worldwide.';
+        li.appendChild(p);
+      }
+      els.resultList.appendChild(li);
+    });
+    els.resultsNote.textContent = payload.isDefault ? '' : 'Custom settings — scores are not ranked.';
+    els.rematchBtn.style.display = room && room.hostId === myUid ? 'inline-block' : 'none';
+  }
+})();

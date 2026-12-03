@@ -1,0 +1,59 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Party - Arithmetic Game</title>
+    <link href="app.css" rel="stylesheet" />
+  </head>
+  <body class="party-page">
+    <div id="lobby" class="view">
+      <p class="back"><a href="index.html">← Home</a></p>
+      <h1>Party <span id="party-code" class="code"></span></h1>
+      <p id="copy-status" class="hint"></p>
+      <p class="settings-line">Settings: <span id="settings-summary"></span></p>
+      <ul id="player-list" class="player-list"></ul>
+      <div class="party-actions">
+        <button type="button" id="ready-btn">I'm ready</button>
+        <button type="button" id="start-btn" style="display: none">Start match</button>
+        <button type="button" id="copy-link-btn">Copy invite link</button>
+      </div>
+      <p id="lobby-msg" class="msg"></p>
+      <p class="hint"
+        >Everyone must ready up. The match only starts when all players are on
+        the same settings.</p
+      >
+    </div>
+
+    <div id="game" class="view" style="display: none">
+      <span class="left">Seconds left:</span>
+      <span class="correct">Score: 0</span>
+      <div class="banner">
+        <div class="start">
+          <span class="problem"></span>
+          =
+          <input class="answer" />
+        </div>
+      </div>
+      <div id="opponents" class="opponents"></div>
+    </div>
+
+    <div id="results" class="view" style="display: none">
+      <h1>Match results</h1>
+      <ol id="result-list" class="result-list"></ol>
+      <p id="results-note" class="hint"></p>
+      <div class="party-actions">
+        <button type="button" id="rematch-btn" style="display: none">Back to lobby</button>
+        <a href="index.html">Leave</a>
+      </div>
+    </div>
+
+    <div id="overlay" class="overlay" style="display: none">
+      <div id="overlay-text"></div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="identity.js"></script>
+    <script src="game-core.js"></script>
+    <script src="app.js"></script>
+    <script src="party.js"></script>
+  </body>
+</html>

@@ -252,6 +252,11 @@
           <p class="percentiles"></p>
           <div id="solo-percentile-chart" class="percentile-chart"></div>
           <div id="solo-breakdown" class="breakdown"></div>
+          <p class="share-row"
+            ><button type="button" id="share-result" class="share-btn" style="display: none"
+              >Share result</button
+            ></p
+          >
           <p>
             <a href="#" class="try-again">Try again</a>
             or <a href="#" class="change-settings">change settings</a>.
@@ -277,6 +282,7 @@
       const form = document.querySelector('.game-options');
       let lastOptions = null;
       let lastMeta = { mode: 'solo', seed: null, date: null };
+      let lastShare = null;
 
       const nameInput = document.getElementById('display-name');
       nameInput.value = Identity.getName();
@@ -597,6 +603,11 @@
         if (breakdown) {
           breakdown.innerHTML = '';
         }
+        const shareBtn = document.getElementById('share-result');
+        if (shareBtn) {
+          shareBtn.style.display = 'none';
+        }
+        lastShare = null;
       }
 
       const OP_LABELS = {
@@ -734,6 +745,18 @@
           } else {
             el.textContent = '';
           }
+          lastShare = {
+            score: score,
+            duration: data ? data.duration : options.duration || 120,
+            isDefault: data ? data.isDefault : false,
+            percentiles: data ? data.percentiles : null,
+            mode: (meta && meta.mode) || 'solo',
+            date: (meta && meta.date) || null,
+          };
+          const shareBtn = document.getElementById('share-result');
+          if (shareBtn) {
+            shareBtn.style.display = 'inline-block';
+          }
         });
       }
 
@@ -775,6 +798,109 @@
       }
 
       document.getElementById('daily-btn').addEventListener('click', startDaily);
+
+      function drawShareCard(info) {
+        const W = 800;
+        const H = 400;
+        const dpr = 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = W * dpr;
+        canvas.height = H * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#3b82f6';
+        ctx.fillRect(0, 0, W, 6);
+        ctx.textBaseline = 'alphabetic';
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 16px Arial';
+        ctx.fillText('ARITHMETIC GAME', 48, 54);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 120px Arial';
+        ctx.fillText(String(info.score), 44, 178);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '20px Arial';
+        const modeLabel =
+          info.mode === 'daily'
+            ? 'daily challenge'
+            : info.isDefault
+              ? 'ranked'
+              : 'custom settings';
+        ctx.fillText((info.duration || 120) + 's · ' + modeLabel, 50, 220);
+        if (info.percentiles) {
+          const ub = info.percentiles.userBase;
+          const world = info.percentiles.world;
+          ctx.fillStyle = '#93c5fd';
+          ctx.font = '22px Arial';
+          ctx.fillText(
+            ub === null || ub === undefined
+              ? 'First on these settings'
+              : 'Better than ' + ub + '% on these settings',
+            50,
+            262,
+          );
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = '18px Arial';
+          ctx.fillText(world + ' percentile worldwide (estimated)', 50, 290);
+          const bx = 50;
+          const by = 320;
+          const bw = W - 100;
+          const bh = 16;
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(bx, by, bw, bh);
+          const pct = Math.max(0, Math.min(100, world)) / 100;
+          ctx.fillStyle = '#3b82f6';
+          ctx.fillRect(bx, by, bw * pct, bh);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(bx + bw * pct - 2, by - 6, 4, bh + 12);
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '13px Arial';
+          ctx.fillText('0', bx, by + 34);
+          ctx.fillText('50', bx + bw / 2 - 6, by + 34);
+          ctx.fillText('100', bx + bw - 24, by + 34);
+        }
+        ctx.fillStyle = '#64748b';
+        ctx.font = '14px Arial';
+        ctx.fillText(
+          (info.date || new Date().toISOString().slice(0, 10)) +
+            ' · world reference is an estimate',
+          50,
+          H - 22,
+        );
+        return canvas;
+      }
+
+      function shareResult() {
+        if (!lastShare) {
+          return;
+        }
+        const canvas = drawShareCard(lastShare);
+        canvas.toBlob(function (blob) {
+          if (!blob) {
+            return;
+          }
+          const file = new File([blob], 'arithmetic-result.png', { type: 'image/png' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            navigator
+              .share({ files: [file], title: 'Arithmetic Game', text: 'I scored ' + lastShare.score })
+              .catch(function () {});
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'arithmetic-result-' + lastShare.score + '.png';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(function () {
+            URL.revokeObjectURL(url);
+          }, 2000);
+        }, 'image/png');
+      }
+
+      document.getElementById('share-result').addEventListener('click', shareResult);
 
       form.addEventListener('submit', function (e) {
         e.preventDefault();

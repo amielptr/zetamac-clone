@@ -439,3 +439,26 @@ table th {
 #daily-row .hint {
   margin-left: 8px;
 }
+
+.share-row {
+  margin: 10px 0 0;
+}
+.share-btn {
+  font-family: inherit;
+  font-size: 14px;
+  padding: 6px 16px;
+  cursor: pointer;
+}
+
+#stats-page .goal-row {
+  margin: 0 0 8px;
+}
+#stats-page .goal-row input {
+  width: 70px;
+  font-family: inherit;
+  margin: 0 6px;
+}
+#stats-page .goal-row button {
+  font-family: inherit;
+  cursor: pointer;
+}

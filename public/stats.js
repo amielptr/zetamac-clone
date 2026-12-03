@@ -2,6 +2,8 @@
   Identity.ensureName();
   const myUid = Identity.getUid();
   let currentDuration = 120;
+  let lastStats = null;
+  const GOAL_KEY = 'zb_goal';
 
   const OP_LABELS = {
     add: 'Addition (+)',
@@ -109,6 +111,50 @@
     });
   }
 
+  function renderGoal(stats) {
+    const input = document.getElementById('goal-input');
+    const out = document.getElementById('goal-progress');
+    if (!input || !out) {
+      return;
+    }
+    let goal = null;
+    try {
+      const stored = Number(localStorage.getItem(GOAL_KEY));
+      if (Number.isFinite(stored) && stored > 0) {
+        goal = stored;
+      }
+    } catch (e) {
+      goal = null;
+    }
+    if (document.activeElement !== input) {
+      input.value = goal || '';
+    }
+    const best = stats.bestByDuration ? stats.bestByDuration[120] : null;
+    const parts = [];
+    if (goal) {
+      if (best === null || best === undefined) {
+        parts.push('Best 120s: — / ' + goal);
+      } else {
+        const pct = Math.round(Math.min(100, (best / goal) * 100));
+        parts.push('Best 120s: ' + best + ' / ' + goal + ' (' + pct + '%)');
+      }
+    } else {
+      parts.push('No goal set — enter a target score and save.');
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const playedToday = (stats.history || []).some(function (g) {
+      return new Date(g.playedAt).toISOString().slice(0, 10) === today;
+    });
+    parts.push(
+      'Current streak: ' +
+        stats.streak +
+        ' day' +
+        (stats.streak === 1 ? '' : 's') +
+        (playedToday ? ' (played today)' : ' — play today to keep it'),
+    );
+    out.textContent = parts.join(' · ');
+  }
+
   function renderSpeed(stats) {
     const section = document.getElementById('speed-section');
     if (!section) {
@@ -176,10 +222,12 @@
     }
     document.getElementById('empty').style.display = 'none';
     document.getElementById('content').style.display = 'block';
+    lastStats = stats;
     renderCards(stats);
     renderPercentileChart(stats);
     renderCharts(stats);
     renderSpeed(stats);
+    renderGoal(stats);
     renderRecent(stats);
   }
 
@@ -307,6 +355,26 @@
       };
     });
   })();
+
+  const goalSave = document.getElementById('goal-save');
+  if (goalSave) {
+    goalSave.addEventListener('click', function () {
+      const input = document.getElementById('goal-input');
+      const value = Number(input.value);
+      try {
+        if (Number.isFinite(value) && value > 0) {
+          localStorage.setItem(GOAL_KEY, String(Math.floor(value)));
+        } else {
+          localStorage.removeItem(GOAL_KEY);
+        }
+      } catch (e) {
+        /* ignore */
+      }
+      if (lastStats) {
+        renderGoal(lastStats);
+      }
+    });
+  }
 
   loadStats();
   loadLeaderboard(currentDuration);

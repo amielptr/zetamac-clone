@@ -177,7 +177,14 @@
       const name = document.createElement('span');
       name.textContent = opLabel(item.op);
       const value = document.createElement('span');
-      value.textContent = (item.avgMs / 1000).toFixed(2) + 's avg · ' + item.count;
+      const accuracy = item.accuracy === undefined ? 100 : item.accuracy;
+      value.textContent =
+        (item.avgMs / 1000).toFixed(2) +
+        's · ' +
+        item.count +
+        ' · ' +
+        accuracy +
+        '% acc';
       row.appendChild(name);
       row.appendChild(value);
       list.appendChild(row);
@@ -189,6 +196,70 @@
       li.textContent = p.problem + ' — ' + (p.timeMs / 1000).toFixed(2) + 's';
       ul.appendChild(li);
     });
+    const misses = document.getElementById('recent-misses');
+    if (misses) {
+      misses.innerHTML = '';
+      (stats.recentMisses || []).slice(0, 8).forEach(function (p) {
+        const li = document.createElement('li');
+        li.textContent = p.problem + ' — ' + opLabel(p.op);
+        misses.appendChild(li);
+      });
+    }
+  }
+
+  function renderSuggested(stats) {
+    const section = document.getElementById('suggest-section');
+    if (!section) {
+      return;
+    }
+    const ops = (stats.opBreakdown || []).slice();
+    if (!ops.length) {
+      section.style.display = 'none';
+      return;
+    }
+    ops.sort(function (a, b) {
+      const aa = a.accuracy === undefined ? 100 : a.accuracy;
+      const ba = b.accuracy === undefined ? 100 : b.accuracy;
+      if (aa !== ba) {
+        return aa - ba;
+      }
+      return (b.avgMs || 0) - (a.avgMs || 0);
+    });
+    const weakest = ops[0];
+    section.style.display = 'block';
+    document.getElementById('suggest-text').textContent =
+      'Weakest area: ' +
+      opLabel(weakest.op) +
+      ' — ' +
+      weakest.accuracy +
+      '% accuracy, ' +
+      (weakest.avgMs / 1000).toFixed(2) +
+      's average.';
+    const link = document.getElementById('suggest-link');
+    link.href = 'index.html?only=' + encodeURIComponent(weakest.op);
+    link.textContent = 'Practice ' + opLabel(weakest.op) + ' only →';
+  }
+
+  function renderPercentileHistory(stats) {
+    const section = document.getElementById('percentile-history');
+    const chart = document.getElementById('percentile-history-chart');
+    if (!section || !chart) {
+      return;
+    }
+    const history = (stats.percentileHistory || []).filter(function (h) {
+      return h.world !== null && h.world !== undefined;
+    });
+    if (history.length < 2) {
+      section.style.display = 'none';
+      return;
+    }
+    section.style.display = 'block';
+    window.Charts.line(
+      chart,
+      history.map(function (h) {
+        return h.world;
+      }),
+    );
   }
 
   function renderRecent(stats) {
@@ -231,6 +302,8 @@
     renderCharts(stats);
     renderSpeed(stats);
     renderGoal(stats);
+    renderSuggested(stats);
+    renderPercentileHistory(stats);
     renderRecent(stats);
   }
 
@@ -398,6 +471,48 @@
       };
     });
   })();
+
+  function exportCsv() {
+    if (!lastStats) {
+      return;
+    }
+    const rows = [['date', 'duration_s', 'score', 'type', 'mode']];
+    (lastStats.history || []).forEach(function (g) {
+      rows.push([
+        new Date(g.playedAt).toISOString(),
+        g.duration,
+        g.score,
+        g.isDefault ? 'ranked' : 'custom',
+        g.mode || 'solo',
+      ]);
+    });
+    const csv = rows
+      .map(function (row) {
+        return row
+          .map(function (value) {
+            const text = String(value);
+            return /[",\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+          })
+          .join(',');
+      })
+      .join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'arithmetic-games.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, 1500);
+  }
+
+  const exportBtn = document.getElementById('export-csv');
+  if (exportBtn) {
+    exportBtn.addEventListener('click', exportCsv);
+  }
 
   const goalSave = document.getElementById('goal-save');
   if (goalSave) {

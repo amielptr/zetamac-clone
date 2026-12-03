@@ -78,7 +78,7 @@ test('database records, ranks and excludes custom scores', function () {
     settings: DEFAULTS,
     score: 3,
     problems: [
-      { op: 'add', problem: '2 + 3', answer: '5', timeMs: 1200 },
+      { op: 'add', problem: '2 + 3', answer: '5', timeMs: 1200, wrong: 1 },
       { op: 'mul', problem: '3 * 4', answer: '12', timeMs: 3400 },
       { op: 'sub', problem: '9 - 4', answer: '5', timeMs: 800 },
     ],
@@ -90,7 +90,12 @@ test('database records, ranks and excludes custom scores', function () {
   });
   assert.equal(add.count, 1);
   assert.equal(add.avgMs, 1200);
+  assert.equal(add.wrong, 1);
+  assert.equal(add.accuracy, 50);
   assert.equal(withProblems.slowestProblems[0].timeMs, 3400);
+  assert.ok(withProblems.recentMisses.length >= 1);
+  assert.equal(withProblems.recentMisses[0].problem, '2 + 3');
+  assert.ok(withProblems.percentileHistory.length >= 1);
   db.close();
 });
 

@@ -25,9 +25,13 @@ function init(options) {
       answer: genned.answer,
       entry: [],
       timeMs: -1,
+      wrong: 0,
     };
     problem.textContent = genned.prettyProblem;
     answer.value = '';
+    if (typeof options.onProblem === 'function') {
+      options.onProblem(genned);
+    }
   }
 
   const startTime = (problemStartTime = Date.now());
@@ -58,7 +62,20 @@ function init(options) {
         thisProblemLog.entry.push(value);
       }
     }
-    if (value.trim() === String(genned.answer)) {
+    const answerText = String(genned.answer);
+    const trimmed = value.trim();
+    if (
+      !thisProblemLog.wrong &&
+      /^-?\d+$/.test(trimmed) &&
+      trimmed.length >= answerText.length &&
+      trimmed !== answerText
+    ) {
+      thisProblemLog.wrong = 1;
+      if (typeof options.onMistake === 'function') {
+        options.onMistake(genned.op);
+      }
+    }
+    if (trimmed === answerText) {
       const now = Date.now();
       thisProblemLog.timeMs = now - problemStartTime;
       problemLog.push(thisProblemLog);

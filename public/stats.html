@@ -41,9 +41,18 @@
           </p>
           <div id="goal-progress" class="hint"></div>
         </div>
+        <div id="suggest-section" class="chart" style="display: none">
+          <h3>Suggested practice</h3>
+          <p id="suggest-text" class="hint"></p>
+          <p><a id="suggest-link" href="index.html">Practice this →</a></p>
+        </div>
         <div class="chart">
           <h3>Score history</h3>
           <div id="history-chart"></div>
+        </div>
+        <div id="percentile-history" class="chart" style="display: none">
+          <h3>World percentile over time</h3>
+          <div id="percentile-history-chart"></div>
         </div>
         <div class="chart">
           <h3>Your score distribution</h3>
@@ -54,8 +63,15 @@
           <div id="op-breakdown" class="op-breakdown"></div>
           <h3>Slowest problems</h3>
           <ul id="slowest-problems" class="slowest"></ul>
+          <h3>Recent misses</h3>
+          <ul id="recent-misses" class="slowest"></ul>
         </div>
-        <h2>Recent games</h2>
+        <h2
+          >Recent games
+          <button type="button" id="export-csv" class="plain-btn"
+            >Download CSV</button
+          ></h2
+        >
         <table id="recent">
           <thead>
             <tr><th>When</th><th>Length</th><th>Score</th><th>Type</th></tr>

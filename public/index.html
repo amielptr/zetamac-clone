@@ -35,6 +35,10 @@
         ><a href="exam.html">80-in-8 exam mode →</a> ·
         <a href="drills.html">Technique drills →</a></p
       >
+      <p id="coach-row">
+        <label><input type="checkbox" id="coach-enabled" /> Coach hints</label>
+        <span class="hint">Shows a strategy hint while you play.</span>
+      </p>
       <form class="game-options">
         <dl>
           <dt>
@@ -249,6 +253,7 @@
           <span class="problem"></span>
           =
           <input class="answer" />
+          <div id="coach-hint" class="coach-hint"></div>
         </div>
         <div class="end">
           <p class="correct">Score: 0</p>
@@ -294,6 +299,48 @@
       nameInput.addEventListener('input', function () {
         Identity.setName(nameInput.value);
       });
+
+      const coachEl = document.getElementById('coach-enabled');
+      try {
+        coachEl.checked = localStorage.getItem('zb_coach') === '1';
+      } catch (e) {
+        coachEl.checked = false;
+      }
+      coachEl.addEventListener('change', function () {
+        try {
+          localStorage.setItem('zb_coach', coachEl.checked ? '1' : '0');
+        } catch (e) {
+          /* ignore */
+        }
+      });
+
+      const COACH_HINTS = {
+        add: 'Add in parts: hundreds, then tens, then units.',
+        sub: 'Subtract in parts, or count up from the smaller number.',
+        mul: 'Anchor one factor to a round number, then adjust.',
+        div: 'Ask: what times the divisor gives the dividend?',
+        sq: 'Square it directly, or use (n\u00b11)\u00b2 near a round number.',
+        cube: 'Multiply the square by the number.',
+        sqrt: 'Which number squared gives this value?',
+        cbrt: 'Which number cubed gives this value?',
+        binom: 'Use symmetry C(n,k)=C(n,n\u2212k) to shrink k.',
+        subst: 'Substitute x into each term; for f\u2032 differentiate first.',
+        dts: 'Factor as (a+b)(a\u2212b).',
+      };
+
+      function renderCoach(problem, on) {
+        const el = document.getElementById('coach-hint');
+        if (!el) {
+          return;
+        }
+        if (on && problem && COACH_HINTS[problem.op]) {
+          el.textContent = 'Coach: ' + COACH_HINTS[problem.op];
+          el.style.display = 'block';
+        } else {
+          el.textContent = '';
+          el.style.display = 'none';
+        }
+      }
 
       function hasAnyOp(options) {
         return (
@@ -608,6 +655,11 @@
         if (breakdown) {
           breakdown.innerHTML = '';
         }
+        const coachHint = game.querySelector('#coach-hint');
+        if (coachHint) {
+          coachHint.textContent = '';
+          coachHint.style.display = 'none';
+        }
         const shareBtn = document.getElementById('share-result');
         if (shareBtn) {
           shareBtn.style.display = 'none';
@@ -767,6 +819,7 @@
 
       function start(options, meta) {
         const runMeta = meta || { mode: 'solo', seed: null, date: null };
+        const coachOn = coachEl.checked;
         lastOptions = options;
         lastMeta = runMeta;
         welcome.style.display = 'none';
@@ -775,6 +828,9 @@
         init(
           Object.assign({}, options, {
             seed: runMeta.seed === undefined ? null : runMeta.seed,
+            onProblem: function (problem) {
+              renderCoach(problem, coachOn);
+            },
             onEnd: function (result) {
               saveScore(result.score, options);
               updateBest();
@@ -993,6 +1049,33 @@
       if (new URLSearchParams(window.location.search).has('daily')) {
         startDaily();
       }
+
+      (function initOnlyDrill() {
+        const search = new URLSearchParams(window.location.search);
+        const only = search.get('only');
+        const allowed = [
+          'add',
+          'sub',
+          'mul',
+          'div',
+          'sq',
+          'cube',
+          'sqrt',
+          'cbrt',
+          'binom',
+          'subst',
+          'dts',
+        ];
+        if (!only || allowed.indexOf(only) === -1 || search.has('daily')) {
+          return;
+        }
+        const settings = Identity.defaultSettings();
+        allowed.forEach(function (key) {
+          settings[key] = key === only;
+        });
+        applySettingsToForm(settings);
+        start(settings, { mode: 'solo', seed: null, date: null });
+      })();
     </script>
   </body>
 </html>

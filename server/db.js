@@ -32,7 +32,8 @@ CREATE TABLE IF NOT EXISTS game_problems (
   op TEXT NOT NULL,
   problem TEXT NOT NULL,
   answer TEXT,
-  time_ms INTEGER NOT NULL
+  time_ms INTEGER NOT NULL,
+  wrong INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_problems_game ON game_problems (game_id);
 CREATE INDEX IF NOT EXISTS idx_problems_op ON game_problems (op);
@@ -92,6 +93,20 @@ function migrateWorldTable(db) {
   }
 }
 
+function migrateProblemTable(db) {
+  try {
+    const info = db.prepare('PRAGMA table_info(game_problems)').all();
+    const hasWrong = info.some(function (column) {
+      return column.name === 'wrong';
+    });
+    if (info.length && !hasWrong) {
+      db.exec('ALTER TABLE game_problems ADD COLUMN wrong INTEGER NOT NULL DEFAULT 0');
+    }
+  } catch (e) {
+    /* ignore */
+  }
+}
+
 function createDb(dbPath) {
   const target = dbPath || defaultDbPath();
   if (target !== ':memory:') {
@@ -106,6 +121,7 @@ function createDb(dbPath) {
     }
   }
   migrateWorldTable(db);
+  migrateProblemTable(db);
   db.exec(SCHEMA);
 
   const stmts = {
@@ -120,15 +136,23 @@ function createDb(dbPath) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
     insertGameProblem: db.prepare(
-      'INSERT INTO game_problems (game_id, position, op, problem, answer, time_ms) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO game_problems (game_id, position, op, problem, answer, time_ms, wrong) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ),
     opBreakdown: db.prepare(
-      `SELECT gp.op AS op, COUNT(*) AS count, AVG(gp.time_ms) AS avgMs
+      `SELECT gp.op AS op, COUNT(*) AS count, AVG(gp.time_ms) AS avgMs, SUM(gp.wrong) AS wrong
        FROM game_problems gp
        JOIN games g ON g.id = gp.game_id
        WHERE g.user_id = ? AND gp.time_ms >= 0
        GROUP BY gp.op
        ORDER BY gp.op`,
+    ),
+    recentMisses: db.prepare(
+      `SELECT gp.op AS op, gp.problem AS problem, gp.time_ms AS timeMs, g.played_at AS playedAt
+       FROM game_problems gp
+       JOIN games g ON g.id = gp.game_id
+       WHERE g.user_id = ? AND gp.wrong = 1
+       ORDER BY g.played_at DESC
+       LIMIT 10`,
     ),
     slowestProblems: db.prepare(
       `SELECT gp.op AS op, gp.problem AS problem, gp.time_ms AS timeMs, g.played_at AS playedAt
@@ -259,6 +283,7 @@ function createDb(dbPath) {
           String(problem.problem || '').slice(0, 200),
           String(problem.answer === undefined || problem.answer === null ? '' : problem.answer).slice(0, 40),
           Math.round(timeMs),
+          problem.wrong ? 1 : 0,
         );
       });
     }
@@ -550,12 +575,40 @@ function createDb(dbPath) {
     const worldRef = bestDefault ? worldReference(bestDefault.settings) : null;
 
     const opBreakdown = stmts.opBreakdown.all(String(userId)).map(function (row) {
+      const solved = Number(row.count) || 0;
+      const wrong = Number(row.wrong) || 0;
+      const attempts = solved + wrong;
       return {
         op: row.op,
-        count: Number(row.count),
+        count: solved,
         avgMs: Math.round(Number(row.avgMs)),
+        wrong: wrong,
+        accuracy: attempts ? Math.round((solved / attempts) * 1000) / 10 : 100,
       };
     });
+    const recentMisses = stmts.recentMisses.all(String(userId)).map(function (row) {
+      return {
+        op: row.op,
+        problem: row.problem,
+        timeMs: Number(row.timeMs),
+        playedAt: Number(row.playedAt),
+      };
+    });
+    const percentileHistory = games
+      .filter(function (game) {
+        return game.isDefault;
+      })
+      .slice(-20)
+      .map(function (game) {
+        const percentiles = percentilesFor(game.score, game.settings);
+        return {
+          playedAt: game.playedAt,
+          score: game.score,
+          duration: game.duration,
+          world: percentiles.world,
+          userBase: percentiles.userBase,
+        };
+      });
     const slowestProblems = stmts.slowestProblems.all(String(userId)).map(function (row) {
       return {
         op: row.op,
@@ -585,6 +638,8 @@ function createDb(dbPath) {
       worldReference: worldRef,
       rating: getRating(userId),
       opBreakdown: opBreakdown,
+      recentMisses: recentMisses,
+      percentileHistory: percentileHistory,
       slowestProblems: slowestProblems,
     };
   }

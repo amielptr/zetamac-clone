@@ -19,6 +19,9 @@
         Playing as
         <input id="display-name" type="text" maxlength="24" placeholder="Player" />
         <a href="stats.html">My stats &amp; leaderboard →</a>
+        <button type="button" id="copy-id" class="link-btn">Copy player ID</button>
+        <button type="button" id="restore-id" class="link-btn">Restore ID</button>
+        <span id="id-status" class="hint"></span>
       </p>
       <p id="presets">
         Difficulty preset:
@@ -238,10 +241,12 @@
         <p id="multiplayer-msg" class="msg"></p>
       </div>
       <div id="leaderboard">
-        <h2>Leaderboard</h2>
+        <h2>Global leaderboard</h2>
+        <p class="hint">Best ranked default-settings 120s scores.</p>
         <ol id="scores"></ol>
-        <p id="scores-empty">No scores yet.</p>
-        <button type="button" id="clear-scores">Clear leaderboard</button>
+        <p id="scores-empty">No ranked scores yet.</p>
+        <p id="scores-note" class="hint"></p>
+        <button type="button" id="refresh-scores">Refresh</button>
       </div>
     </div>
 
@@ -311,6 +316,31 @@
           localStorage.setItem('zb_coach', coachEl.checked ? '1' : '0');
         } catch (e) {
           /* ignore */
+        }
+      });
+
+      document.getElementById('copy-id').addEventListener('click', function () {
+        const id = Identity.getUid();
+        const status = document.getElementById('id-status');
+        function show() {
+          if (status) {
+            status.textContent = 'Player ID copied.';
+          }
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(id).then(show, function () {
+            window.prompt('Copy your player ID', id);
+          });
+        } else {
+          window.prompt('Copy your player ID', id);
+        }
+      });
+
+      document.getElementById('restore-id').addEventListener('click', function () {
+        const value = window.prompt('Paste your saved player ID');
+        if (value) {
+          Identity.setUid(value);
+          window.location.reload();
         }
       });
 
@@ -551,7 +581,7 @@
         } catch (e) {
           /* storage unavailable */
         }
-        renderLeaderboard();
+        loadGlobalLeaderboard();
       }
 
       function describeSettings(s) {
@@ -594,13 +624,14 @@
         return (s.duration || 120) + 's · ' + (parts.length ? parts.join(', ') : 'none');
       }
 
-      function renderLeaderboard() {
+      function renderLocalLeaderboard() {
         const list = loadScores().slice(0, 10);
         const ol = document.getElementById('scores');
         const empty = document.getElementById('scores-empty');
         ol.innerHTML = '';
         if (!list.length) {
           empty.style.display = 'block';
+          empty.textContent = 'No scores saved in this browser yet.';
           return;
         }
         empty.style.display = 'none';
@@ -616,6 +647,54 @@
           li.title = JSON.stringify(entry.settings || {});
           ol.appendChild(li);
         });
+      }
+
+      function renderGlobalLeaderboard(rows) {
+        const ol = document.getElementById('scores');
+        const empty = document.getElementById('scores-empty');
+        const note = document.getElementById('scores-note');
+        ol.innerHTML = '';
+        if (!rows || !rows.length) {
+          empty.style.display = 'block';
+          empty.textContent = 'No ranked scores yet — play a default-settings game.';
+          if (note) {
+            note.textContent = '';
+          }
+          return;
+        }
+        empty.style.display = 'none';
+        const myUid = Identity.getUid();
+        rows.slice(0, 10).forEach(function (row, index) {
+          const li = document.createElement('li');
+          const pos = document.createElement('strong');
+          pos.textContent = '#' + (index + 1) + ' ';
+          const name = document.createElement('span');
+          name.textContent = row.name + (row.userId === myUid ? ' (you)' : '');
+          const meta = document.createElement('span');
+          meta.className = 'meta';
+          meta.textContent =
+            ' — ' + row.best + ' best' + (row.games ? ' · ' + row.games + ' games' : '');
+          li.appendChild(pos);
+          li.appendChild(name);
+          li.appendChild(meta);
+          ol.appendChild(li);
+        });
+        if (note) {
+          note.textContent = 'Stored on the server — survives reloads.';
+        }
+      }
+
+      async function loadGlobalLeaderboard() {
+        const data = await Identity.api('/leaderboard?duration=120&t=' + Date.now());
+        if (data && Array.isArray(data.rows)) {
+          renderGlobalLeaderboard(data.rows);
+        } else {
+          renderLocalLeaderboard();
+          const note = document.getElementById('scores-note');
+          if (note) {
+            note.textContent = 'Server unavailable — showing scores saved in this browser.';
+          }
+        }
       }
 
       function bestScore() {
@@ -1008,14 +1087,7 @@
         welcome.style.display = 'block';
       });
 
-      document.getElementById('clear-scores').addEventListener('click', function () {
-        try {
-          localStorage.removeItem(LB_KEY);
-        } catch (e) {
-          /* ignore */
-        }
-        renderLeaderboard();
-      });
+      document.getElementById('refresh-scores').addEventListener('click', loadGlobalLeaderboard);
 
       (function initInvites() {
         if (/\bnosock\b/.test(window.location.search)) {
@@ -1044,7 +1116,7 @@
         });
       })();
 
-      renderLeaderboard();
+      loadGlobalLeaderboard();
 
       if (new URLSearchParams(window.location.search).has('daily')) {
         startDaily();

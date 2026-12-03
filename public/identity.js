@@ -90,7 +90,21 @@
   function getUid() {
     let value = null;
     try {
-      value = localStorage.getItem(UID_KEY);
+      const fromUrl = new URLSearchParams(window.location.search).get('uid');
+      if (fromUrl) {
+        const clean = String(fromUrl)
+          .replace(/[^A-Za-z0-9_-]/g, '')
+          .slice(0, 64);
+        if (clean) {
+          localStorage.setItem(UID_KEY, clean);
+          value = clean;
+        }
+      }
+    } catch (e) {
+      /* ignore */
+    }
+    try {
+      value = value || localStorage.getItem(UID_KEY);
     } catch (e) {
       /* storage may be blocked */
     }
@@ -108,6 +122,20 @@
     return String(value)
       .replace(/[^A-Za-z0-9_-]/g, '')
       .slice(0, 64);
+  }
+
+  function setUid(value) {
+    const clean = String(value || '')
+      .replace(/[^A-Za-z0-9_-]/g, '')
+      .slice(0, 64);
+    if (clean) {
+      try {
+        localStorage.setItem(UID_KEY, clean);
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    return clean;
   }
 
   function getName() {
@@ -171,6 +199,7 @@
 
   global.Identity = {
     getUid: getUid,
+    setUid: setUid,
     getName: getName,
     setName: setName,
     defaultName: defaultName,

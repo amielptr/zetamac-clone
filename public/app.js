@@ -20,6 +20,7 @@ function init(options) {
   function problemGeng() {
     genned = generate();
     thisProblemLog = {
+      op: genned.op,
       problem: genned.plainProblem,
       answer: genned.answer,
       entry: [],

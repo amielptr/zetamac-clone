@@ -285,7 +285,7 @@
           socket.emit('room:score', { score: score });
         },
         onEnd: function (result) {
-          socket.emit('room:finish', { score: result.score }, function () {});
+          socket.emit('room:finish', { score: result.score, problems: result.problemLog }, function () {});
           showOverlay('Waiting for other players…');
         },
       }),

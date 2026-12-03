@@ -53,6 +53,7 @@ function createServer(options) {
         settings: body.settings,
         score: score,
         matchId: body.matchId ? String(body.matchId).slice(0, 64) : null,
+        problems: Array.isArray(body.problems) ? body.problems : [],
       });
       const percentiles = recorded.isDefault
         ? db.percentilesFor(score, recorded.duration)

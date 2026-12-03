@@ -71,6 +71,26 @@ test('database records, ranks and excludes custom scores', function () {
   assert.equal(stats.bestByDuration[120], 999);
   assert.equal(stats.defaultPercentiles.score, 50);
   assert.equal(stats.distribution.length > 0, true);
+
+  db.recordGame({
+    userId: 'u1',
+    name: 'Alice',
+    settings: DEFAULTS,
+    score: 3,
+    problems: [
+      { op: 'add', problem: '2 + 3', answer: '5', timeMs: 1200 },
+      { op: 'mul', problem: '3 * 4', answer: '12', timeMs: 3400 },
+      { op: 'sub', problem: '9 - 4', answer: '5', timeMs: 800 },
+    ],
+  });
+  const withProblems = db.computeStats('u1');
+  assert.equal(withProblems.opBreakdown.length, 3);
+  const add = withProblems.opBreakdown.find(function (row) {
+    return row.op === 'add';
+  });
+  assert.equal(add.count, 1);
+  assert.equal(add.avgMs, 1200);
+  assert.equal(withProblems.slowestProblems[0].timeMs, 3400);
   db.close();
 });
 

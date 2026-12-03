@@ -26,6 +26,16 @@ CREATE TABLE IF NOT EXISTS games (
 );
 CREATE INDEX IF NOT EXISTS idx_games_default ON games (is_default, duration, score);
 CREATE INDEX IF NOT EXISTS idx_games_user ON games (user_id, played_at);
+CREATE TABLE IF NOT EXISTS game_problems (
+  game_id INTEGER NOT NULL,
+  position INTEGER NOT NULL,
+  op TEXT NOT NULL,
+  problem TEXT NOT NULL,
+  answer TEXT,
+  time_ms INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_problems_game ON game_problems (game_id);
+CREATE INDEX IF NOT EXISTS idx_problems_op ON game_problems (op);
 CREATE TABLE IF NOT EXISTS matches (
   id TEXT PRIMARY KEY,
   code TEXT,
@@ -107,6 +117,25 @@ function createDb(dbPath) {
       `INSERT INTO games (user_id, name, mode, settings, settings_key, duration, is_default, score, played_at, match_id)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
+    insertGameProblem: db.prepare(
+      'INSERT INTO game_problems (game_id, position, op, problem, answer, time_ms) VALUES (?, ?, ?, ?, ?, ?)',
+    ),
+    opBreakdown: db.prepare(
+      `SELECT gp.op AS op, COUNT(*) AS count, AVG(gp.time_ms) AS avgMs
+       FROM game_problems gp
+       JOIN games g ON g.id = gp.game_id
+       WHERE g.user_id = ? AND gp.time_ms >= 0
+       GROUP BY gp.op
+       ORDER BY gp.op`,
+    ),
+    slowestProblems: db.prepare(
+      `SELECT gp.op AS op, gp.problem AS problem, gp.time_ms AS timeMs, g.played_at AS playedAt
+       FROM game_problems gp
+       JOIN games g ON g.id = gp.game_id
+       WHERE g.user_id = ? AND gp.time_ms >= 0
+       ORDER BY gp.time_ms DESC
+       LIMIT 8`,
+    ),
     percentile: db.prepare(
       `SELECT
          (SELECT COUNT(*) FROM games WHERE is_default = 1 AND duration = ? AND score < ?) AS below,
@@ -176,8 +205,29 @@ function createDb(dbPath) {
       playedAt,
       input.matchId || null,
     );
+    const gameId = Number(result.lastInsertRowid);
+    if (Array.isArray(input.problems)) {
+      input.problems.slice(0, 5000).forEach(function (problem, index) {
+        if (!problem || typeof problem !== 'object') {
+          return;
+        }
+        const timeMs = Number(problem.timeMs);
+        const op = String(problem.op || '').slice(0, 16);
+        if (!Number.isFinite(timeMs) || timeMs < 0 || !op) {
+          return;
+        }
+        stmts.insertGameProblem.run(
+          gameId,
+          index,
+          op,
+          String(problem.problem || '').slice(0, 200),
+          String(problem.answer === undefined || problem.answer === null ? '' : problem.answer).slice(0, 40),
+          Math.round(timeMs),
+        );
+      });
+    }
     return {
-      id: Number(result.lastInsertRowid),
+      id: gameId,
       isDefault: Boolean(isDef),
       duration: settings.duration,
       settings: settings,
@@ -387,6 +437,22 @@ function createDb(dbPath) {
       : null;
     const worldRef = bestDefault ? worldReference(bestDefault.duration) : null;
 
+    const opBreakdown = stmts.opBreakdown.all(String(userId)).map(function (row) {
+      return {
+        op: row.op,
+        count: Number(row.count),
+        avgMs: Math.round(Number(row.avgMs)),
+      };
+    });
+    const slowestProblems = stmts.slowestProblems.all(String(userId)).map(function (row) {
+      return {
+        op: row.op,
+        problem: row.problem,
+        timeMs: Number(row.timeMs),
+        playedAt: Number(row.playedAt),
+      };
+    });
+
     const latest = games.length ? games[games.length - 1] : null;
 
     return {
@@ -405,6 +471,8 @@ function createDb(dbPath) {
       bucketSize: bucketSize,
       defaultPercentiles: defaultPercentiles,
       worldReference: worldRef,
+      opBreakdown: opBreakdown,
+      slowestProblems: slowestProblems,
     };
   }
 

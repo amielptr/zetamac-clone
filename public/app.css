@@ -394,3 +394,37 @@ table th {
   margin: 8px auto 0;
   line-height: normal;
 }
+
+.breakdown {
+  max-width: 460px;
+  margin: 10px auto 0;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+}
+.breakdown-title {
+  font-weight: bold;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.breakdown-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+  border-bottom: 1px solid #c4c4c4;
+}
+.breakdown-row span:last-child {
+  color: #555555;
+  white-space: nowrap;
+}
+.breakdown .slowest {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+#stats-page .slowest {
+  font-size: 13px;
+}
+#stats-page .op-breakdown .breakdown-row {
+  border-bottom: 1px solid #cccccc;
+}

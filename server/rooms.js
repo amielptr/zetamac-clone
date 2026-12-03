@@ -119,7 +119,7 @@ function finalizeMatch(io, db, room) {
   });
 }
 
-function recordPlayerFinish(db, room, player, score, when) {
+function recordPlayerFinish(db, room, player, score, when, problems) {
   const playedAt = when || Date.now();
   player.score = Math.max(0, Math.floor(Number(score) || 0));
   player.finished = true;
@@ -133,6 +133,7 @@ function recordPlayerFinish(db, room, player, score, when) {
     score: player.score,
     matchId: room.matchId,
     playedAt: playedAt,
+    problems: Array.isArray(problems) ? problems : [],
   });
   player.percentiles = isDefault(room.settings)
     ? db.percentilesFor(player.score, room.settings.duration)
@@ -360,7 +361,7 @@ function attach(io, db) {
         return;
       }
       if (!player.finished) {
-        recordPlayerFinish(db, room, player, payload && payload.score, Date.now());
+        recordPlayerFinish(db, room, player, payload && payload.score, Date.now(), payload && payload.problems);
       }
       const scores = {};
       room.players.forEach(function (p) {
@@ -411,7 +412,7 @@ function attach(io, db) {
         player.sockets.delete(socket.id);
       }
       if (room.status === 'playing' && player && !player.finished) {
-        recordPlayerFinish(db, room, player, player.score, Date.now());
+        recordPlayerFinish(db, room, player, player.score, Date.now(), []);
         io.to(room.code).emit('room:scores', { scores: scoresOf(room) });
         if (allFinished(room)) {
           finalizeMatch(io, db, room);
@@ -462,7 +463,7 @@ function attach(io, db) {
         return;
       }
       if (room.status === 'playing' && !player.finished) {
-        recordPlayerFinish(db, room, player, player.score, Date.now());
+        recordPlayerFinish(db, room, player, player.score, Date.now(), []);
         io.to(room.code).emit('room:scores', { scores: scoresOf(room) });
         if (allFinished(room)) {
           finalizeMatch(io, db, room);

@@ -32,6 +32,10 @@ test('rest api', async function (t) {
     name: 'Alice',
     settings: DEFAULTS,
     score: 50,
+    problems: [
+      { op: 'add', problem: '2 + 3', answer: '5', timeMs: 1500 },
+      { op: 'mul', problem: '3 * 4', answer: '12', timeMs: 2500 },
+    ],
   });
   let body = await res.json();
   assert.equal(res.status, 200);
@@ -54,6 +58,8 @@ test('rest api', async function (t) {
   assert.equal(body.totalGames, 2);
   assert.equal(body.user.name, 'Alice');
   assert.ok(body.worldReference && body.worldReference.anchors.length >= 5);
+  assert.equal(body.opBreakdown.length, 2);
+  assert.equal(body.slowestProblems[0].timeMs, 2500);
 
   res = await fetch(base + '/leaderboard?duration=120');
   body = await res.json();

@@ -246,6 +246,7 @@
           <p class="best"></p>
           <p class="percentiles"></p>
           <div id="solo-percentile-chart" class="percentile-chart"></div>
+          <div id="solo-breakdown" class="breakdown"></div>
           <p>
             <a href="#" class="try-again">Try again</a>
             or <a href="#" class="change-settings">change settings</a>.
@@ -585,9 +586,100 @@
         if (soloChart) {
           soloChart.innerHTML = '';
         }
+        const breakdown = game.querySelector('#solo-breakdown');
+        if (breakdown) {
+          breakdown.innerHTML = '';
+        }
       }
 
-      function submitSolo(score, options) {
+      const OP_LABELS = {
+        add: 'Addition (+)',
+        sub: 'Subtraction (−)',
+        mul: 'Multiplication (×)',
+        div: 'Division (÷)',
+        sq: 'Squares (n²)',
+        cube: 'Cubes (n³)',
+        sqrt: 'Square roots (√)',
+        cbrt: 'Cube roots (∛)',
+        binom: 'Binomials C(n,k)',
+        subst: 'Substitution f(x)',
+        dts: 'Difference of squares',
+      };
+
+      function opLabel(op) {
+        return OP_LABELS[op] || op;
+      }
+
+      function renderBreakdown(problemLog) {
+        const el = game.querySelector('#solo-breakdown');
+        if (!el) {
+          return;
+        }
+        el.innerHTML = '';
+        const solved = (problemLog || []).filter(function (p) {
+          return p && Number(p.timeMs) >= 0;
+        });
+        if (!solved.length) {
+          return;
+        }
+
+        const byOp = {};
+        solved.forEach(function (p) {
+          const key = p.op || 'other';
+          if (!byOp[key]) {
+            byOp[key] = { count: 0, total: 0 };
+          }
+          byOp[key].count += 1;
+          byOp[key].total += Number(p.timeMs) || 0;
+        });
+        const ops = Object.keys(byOp).sort(function (a, b) {
+          return byOp[a].total / byOp[a].count - byOp[b].total / byOp[b].count;
+        });
+
+        const heading = document.createElement('div');
+        heading.className = 'breakdown-title';
+        heading.textContent = 'Speed by operation';
+        el.appendChild(heading);
+
+        const table = document.createElement('div');
+        table.className = 'breakdown-ops';
+        ops.forEach(function (op) {
+          const stat = byOp[op];
+          const row = document.createElement('div');
+          row.className = 'breakdown-row';
+          const name = document.createElement('span');
+          name.textContent = opLabel(op);
+          const value = document.createElement('span');
+          value.textContent = (stat.total / stat.count / 1000).toFixed(2) + 's avg · ' + stat.count;
+          row.appendChild(name);
+          row.appendChild(value);
+          table.appendChild(row);
+        });
+        el.appendChild(table);
+
+        const slow = solved
+          .slice()
+          .sort(function (a, b) {
+            return Number(b.timeMs) - Number(a.timeMs);
+          })
+          .slice(0, 5);
+
+        const heading2 = document.createElement('div');
+        heading2.className = 'breakdown-title';
+        heading2.textContent = 'Slowest problems';
+        el.appendChild(heading2);
+
+        const ul = document.createElement('ul');
+        ul.className = 'slowest';
+        slow.forEach(function (p) {
+          const li = document.createElement('li');
+          li.textContent = p.problem + '  —  ' + (Number(p.timeMs) / 1000).toFixed(2) + 's';
+          ul.appendChild(li);
+        });
+        el.appendChild(ul);
+      }
+
+      function submitSolo(score, options, problemLog) {
         const el = game.querySelector('.percentiles');
         el.textContent = 'Ranking…';
         const settings = {};
@@ -605,6 +697,7 @@
             settings: settings,
             score: score,
             mode: 'solo',
+            problems: problemLog || [],
           }),
         }).then(function (data) {
           const chart = game.querySelector('#solo-percentile-chart');
@@ -646,7 +739,8 @@
             onEnd: function (result) {
               saveScore(result.score, options);
               updateBest();
-              submitSolo(result.score, options);
+              renderBreakdown(result.problemLog);
+              submitSolo(result.score, options, result.problemLog);
             },
           }),
         );

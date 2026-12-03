@@ -3,6 +3,24 @@
   const myUid = Identity.getUid();
   let currentDuration = 120;
 
+  const OP_LABELS = {
+    add: 'Addition (+)',
+    sub: 'Subtraction (−)',
+    mul: 'Multiplication (×)',
+    div: 'Division (÷)',
+    sq: 'Squares (n²)',
+    cube: 'Cubes (n³)',
+    sqrt: 'Square roots (√)',
+    cbrt: 'Cube roots (∛)',
+    binom: 'Binomials C(n,k)',
+    subst: 'Substitution f(x)',
+    dts: 'Difference of squares',
+  };
+
+  function opLabel(op) {
+    return OP_LABELS[op] || op;
+  }
+
   function card(label, value) {
     const div = document.createElement('div');
     div.className = 'card';
@@ -87,6 +105,39 @@
     });
   }
 
+  function renderSpeed(stats) {
+    const section = document.getElementById('speed-section');
+    if (!section) {
+      return;
+    }
+    const ops = stats.opBreakdown || [];
+    if (!ops.length) {
+      section.style.display = 'none';
+      return;
+    }
+    section.style.display = 'block';
+    const list = document.getElementById('op-breakdown');
+    list.innerHTML = '';
+    ops.forEach(function (item) {
+      const row = document.createElement('div');
+      row.className = 'breakdown-row';
+      const name = document.createElement('span');
+      name.textContent = opLabel(item.op);
+      const value = document.createElement('span');
+      value.textContent = (item.avgMs / 1000).toFixed(2) + 's avg · ' + item.count;
+      row.appendChild(name);
+      row.appendChild(value);
+      list.appendChild(row);
+    });
+    const ul = document.getElementById('slowest-problems');
+    ul.innerHTML = '';
+    (stats.slowestProblems || []).slice(0, 8).forEach(function (p) {
+      const li = document.createElement('li');
+      li.textContent = p.problem + ' — ' + (p.timeMs / 1000).toFixed(2) + 's';
+      ul.appendChild(li);
+    });
+  }
+
   function renderRecent(stats) {
     const tbody = document.querySelector('#recent tbody');
     tbody.innerHTML = '';
@@ -124,6 +175,7 @@
     renderCards(stats);
     renderPercentileChart(stats);
     renderCharts(stats);
+    renderSpeed(stats);
     renderRecent(stats);
   }
 

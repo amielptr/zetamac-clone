@@ -114,6 +114,7 @@
       const left = randGens.add_left();
       const right = randGens.add_right();
       return {
+        op: 'add',
         prettyProblem: left + ' + ' + right,
         plainProblem: left + ' + ' + right,
         answer: left + right,
@@ -126,6 +127,7 @@
       const left = first + second;
       const right = first;
       return {
+        op: 'sub',
         prettyProblem: left + ' \u2013 ' + right,
         plainProblem: left + ' - ' + right,
         answer: left - right,
@@ -136,6 +138,7 @@
       const left = randGens.mul_left();
       const right = randGens.mul_right();
       return {
+        op: 'mul',
         prettyProblem: left + ' \xD7 ' + right,
         plainProblem: left + ' * ' + right,
         answer: left * right,
@@ -149,6 +152,7 @@
         const left = first * second;
         const right = first;
         return {
+          op: 'div',
           prettyProblem: left + ' \xF7 ' + right,
           plainProblem: left + ' / ' + right,
           answer: left / right,
@@ -158,12 +162,13 @@
 
     function pg_sq() {
       const n = randGens.sq();
-      return { prettyProblem: n + '\xB2', plainProblem: n + ' ^ 2', answer: n * n };
+      return { op: 'sq', prettyProblem: n + '\xB2', plainProblem: n + ' ^ 2', answer: n * n };
     }
 
     function pg_cube() {
       const n = randGens.cube();
       return {
+        op: 'cube',
         prettyProblem: n + '\xB3',
         plainProblem: n + ' ^ 3',
         answer: n * n * n,
@@ -174,6 +179,7 @@
       const n = randGens.sqrt();
       const radicand = n * n;
       return {
+        op: 'sqrt',
         prettyProblem: '\u221A' + radicand,
         plainProblem: 'sqrt(' + radicand + ')',
         answer: Math.abs(n),
@@ -184,6 +190,7 @@
       const n = randGens.cbrt();
       const radicand = n * n * n;
       return {
+        op: 'cbrt',
         prettyProblem: '\u221B' + radicand,
         plainProblem: 'cbrt(' + radicand + ')',
         answer: n,
@@ -206,6 +213,7 @@
         k = n;
       }
       return {
+        op: 'binom',
         prettyProblem: 'C(' + n + ', ' + k + ')',
         plainProblem: 'C(' + n + ',' + k + ')',
         answer: binom(n, k),
@@ -251,13 +259,14 @@
       }
       const asked = name + (derivative ? "'" : '') + '(' + x + ')';
       const problem = name + '(x) = ' + polyStr(terms) + ', ' + asked;
-      return { prettyProblem: problem, plainProblem: problem, answer: answer };
+      return { op: 'subst', prettyProblem: problem, plainProblem: problem, answer: answer };
     }
 
     function pg_dts() {
       const left = randGens.dts_left();
       const right = randGens.dts_right();
       return {
+        op: 'dts',
         prettyProblem: left + '\xB2 \u2013 ' + right + '\xB2',
         plainProblem: left + '^2 - ' + right + '^2',
         answer: left * left - right * right,

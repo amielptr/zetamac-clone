@@ -531,3 +531,82 @@ table th {
   border-radius: 4px;
   padding: 1px 6px;
 }
+
+.drill-menu {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+.drill-tab {
+  font-family: inherit;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.drill-tab.active {
+  background: #0044cc;
+  color: #ffffff;
+  border-color: #0044cc;
+  font-weight: bold;
+}
+.drill-panel {
+  margin-top: 14px;
+}
+.drill-panel h2 {
+  margin: 0 0 4px;
+}
+.drill-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #666666;
+  margin: 12px 0 4px;
+}
+.drill-example {
+  background: #eeeeee;
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+.drill-example-prompt {
+  font-size: 18px;
+  font-weight: bold;
+}
+.drill-prompt {
+  font-size: 34px;
+  margin: 6px 0 10px;
+}
+.drill-input-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+#drill-answer {
+  font-family: inherit;
+  font-size: 20px;
+  width: 150px;
+  text-align: right;
+}
+.drill-input-row button {
+  font-family: inherit;
+  cursor: pointer;
+  padding: 4px 12px;
+}
+.drill-feedback {
+  min-height: 24px;
+  margin-top: 8px;
+  font-weight: bold;
+}
+.drill-feedback.ok {
+  color: #1f8a3b;
+}
+.drill-feedback.bad {
+  color: #b42318;
+}
+.drill-steps {
+  margin: 6px 0;
+  padding-left: 20px;
+}
+.drill-steps li {
+  margin: 2px 0;
+}

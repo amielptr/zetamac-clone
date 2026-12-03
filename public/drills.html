@@ -1,0 +1,46 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Technique Drills - Arithmetic Game</title>
+    <link href="app.css" rel="stylesheet" />
+  </head>
+  <body>
+    <div class="view" style="width: 640px">
+      <p class="back"><a href="index.html">← Home</a></p>
+      <h1>Technique drills</h1>
+      <p class="hint"
+        >Learn a mental-math shortcut, see a worked example, then practice it.
+        Each answer can reveal the step-by-step method.</p
+      >
+
+      <div id="drill-menu" class="drill-menu"></div>
+
+      <div id="drill-panel" class="drill-panel" style="display: none">
+        <h2 id="drill-title"></h2>
+        <p id="drill-blurb" class="hint"></p>
+        <p id="drill-explanation"></p>
+
+        <div class="drill-example">
+          <div class="drill-label">Worked example</div>
+          <div id="drill-example-body"></div>
+        </div>
+
+        <div class="drill-practice">
+          <div class="drill-label">Practice</div>
+          <div id="drill-prompt" class="drill-prompt"></div>
+          <div class="drill-input-row">
+            <input id="drill-answer" type="text" inputmode="decimal" autocomplete="off" />
+            <button type="button" id="drill-check">Check</button>
+            <button type="button" id="drill-next">New problem</button>
+            <button type="button" id="drill-hint">Show method</button>
+          </div>
+          <div id="drill-feedback" class="drill-feedback"></div>
+          <ul id="drill-steps" class="drill-steps"></ul>
+          <p id="drill-stats" class="hint"></p>
+        </div>
+      </div>
+    </div>
+
+    <script src="drills.js"></script>
+  </body>
+</html>

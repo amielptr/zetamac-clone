@@ -4,7 +4,21 @@ const express = require('express');
 const { Server } = require('socket.io');
 const { createDb } = require('./db');
 const rooms = require('./rooms');
-const { DEFAULT_DURATIONS } = require('./defaults');
+const { DEFAULT_DURATIONS, DEFAULTS } = require('./defaults');
+
+function dailySeed(dateStr) {
+  let hash = 2166136261 >>> 0;
+  const input = 'daily|' + dateStr;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  return hash >>> 0;
+}
+
+function utcDate() {
+  return new Date().toISOString().slice(0, 10);
+}
 
 function cleanUid(value) {
   return String(value || '')
@@ -46,10 +60,11 @@ function createServer(options) {
         return;
       }
       db.upsertUser(uid, name);
+      const mode = ['solo', 'party', 'daily'].indexOf(body.mode) !== -1 ? body.mode : 'solo';
       const recorded = db.recordGame({
         userId: uid,
         name: name,
-        mode: body.mode === 'party' ? 'party' : 'solo',
+        mode: mode,
         settings: body.settings,
         score: score,
         matchId: body.matchId ? String(body.matchId).slice(0, 64) : null,
@@ -95,6 +110,32 @@ function createServer(options) {
       });
     } catch (err) {
       res.status(500).json({ error: 'could not load leaderboard' });
+    }
+  });
+
+  app.get('/api/daily', function (req, res) {
+    const date = utcDate();
+    res.json({
+      date: date,
+      duration: 120,
+      settings: DEFAULTS,
+      seed: dailySeed(date),
+    });
+  });
+
+  app.get('/api/daily/leaderboard', function (req, res) {
+    let date = String(req.query.date || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      date = utcDate();
+    }
+    const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
+    try {
+      res.json({
+        date: date,
+        rows: db.dailyLeaderboard(date, limit),
+      });
+    } catch (err) {
+      res.status(500).json({ error: 'could not load daily leaderboard' });
     }
   });
 

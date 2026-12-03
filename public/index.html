@@ -26,6 +26,10 @@
         <button type="button" data-preset="hard">Hard</button>
         <button type="button" data-preset="expert">Expert</button>
       </p>
+      <p id="daily-row">
+        <button type="button" id="daily-btn">Play today's daily challenge</button>
+        <span id="daily-info" class="hint"></span>
+      </p>
       <form class="game-options">
         <dl>
           <dt>
@@ -244,6 +248,7 @@
         <div class="end">
           <p class="correct">Score: 0</p>
           <p class="best"></p>
+          <p class="runmode"></p>
           <p class="percentiles"></p>
           <div id="solo-percentile-chart" class="percentile-chart"></div>
           <div id="solo-breakdown" class="breakdown"></div>
@@ -271,6 +276,7 @@
       const game = document.getElementById('game');
       const form = document.querySelector('.game-options');
       let lastOptions = null;
+      let lastMeta = { mode: 'solo', seed: null, date: null };
 
       const nameInput = document.getElementById('display-name');
       nameInput.value = Identity.getName();
@@ -582,6 +588,7 @@
         answer.value = '';
         game.querySelector('.best').textContent = '';
         game.querySelector('.percentiles').textContent = '';
+        game.querySelector('.runmode').textContent = '';
         const soloChart = game.querySelector('#solo-percentile-chart');
         if (soloChart) {
           soloChart.innerHTML = '';
@@ -679,7 +686,7 @@
         el.appendChild(ul);
       }
 
-      function submitSolo(score, options, problemLog) {
+      function submitSolo(score, options, problemLog, meta) {
         const el = game.querySelector('.percentiles');
         el.textContent = 'Ranking…';
         const settings = {};
@@ -696,7 +703,7 @@
             name: Identity.ensureName(),
             settings: settings,
             score: score,
-            mode: 'solo',
+            mode: (meta && meta.mode) || 'solo',
             problems: problemLog || [],
           }),
         }).then(function (data) {
@@ -730,22 +737,44 @@
         });
       }
 
-      function start(options) {
+      function start(options, meta) {
+        const runMeta = meta || { mode: 'solo', seed: null, date: null };
         lastOptions = options;
+        lastMeta = runMeta;
         welcome.style.display = 'none';
         game.style.display = 'block';
         resetGame();
         init(
           Object.assign({}, options, {
+            seed: runMeta.seed === undefined ? null : runMeta.seed,
             onEnd: function (result) {
               saveScore(result.score, options);
               updateBest();
               renderBreakdown(result.problemLog);
-              submitSolo(result.score, options, result.problemLog);
+              const runmodeEl = game.querySelector('.runmode');
+              if (runmodeEl) {
+                runmodeEl.textContent =
+                  runMeta.mode === 'daily' ? 'Daily challenge — ' + (runMeta.date || '') : '';
+              }
+              submitSolo(result.score, options, result.problemLog, runMeta);
             },
           }),
         );
       }
+
+      async function startDaily() {
+        const daily = await Identity.api('/daily');
+        if (!daily) {
+          setMsg('Daily challenge needs the game server.');
+          return;
+        }
+        applySettingsToForm(daily.settings);
+        document.getElementById('daily-info').textContent =
+          'Same problems for everyone · ' + daily.date;
+        start(daily.settings, { mode: 'daily', seed: daily.seed, date: daily.date });
+      }
+
+      document.getElementById('daily-btn').addEventListener('click', startDaily);
 
       form.addEventListener('submit', function (e) {
         e.preventDefault();
@@ -783,7 +812,7 @@
 
       game.querySelector('.try-again').addEventListener('click', function (e) {
         e.preventDefault();
-        start(lastOptions);
+        start(lastOptions, lastMeta);
       });
 
       game.querySelector('.change-settings').addEventListener('click', function (e) {
@@ -829,6 +858,10 @@
       })();
 
       renderLeaderboard();
+
+      if (new URLSearchParams(window.location.search).has('daily')) {
+        startDaily();
+      }
     </script>
   </body>
 </html>

@@ -67,6 +67,31 @@ test('rest api', async function (t) {
   assert.equal(body.rows.length, 1);
   assert.equal(body.rows[0].best, 50);
 
+  res = await fetch(base + '/daily');
+  const daily1 = await res.json();
+  assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(daily1.date));
+  assert.equal(typeof daily1.seed, 'number');
+  assert.equal(daily1.duration, 120);
+  const daily2 = await (await fetch(base + '/daily')).json();
+  assert.equal(daily1.seed, daily2.seed);
+
+  res = await postJson(base + '/games', {
+    uid: 'dailyuser',
+    name: 'Daily',
+    settings: daily1.settings,
+    score: 33,
+    mode: 'daily',
+  });
+  assert.equal(res.status, 200);
+  res = await fetch(base + '/daily/leaderboard');
+  body = await res.json();
+  assert.equal(body.date, daily1.date);
+  assert.ok(
+    body.rows.some(function (row) {
+      return row.userId === 'dailyuser' && row.best === 33;
+    }),
+  );
+
   res = await postJson(base + '/games', { score: 5 });
   assert.equal(res.status, 400);
 

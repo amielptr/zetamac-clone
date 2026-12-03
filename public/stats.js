@@ -192,6 +192,46 @@
     window.location.href = 'party.html?create=1&invite=' + encodeURIComponent(targetUid);
   }
 
+  async function loadDaily() {
+    const data = await Identity.api('/daily/leaderboard?t=' + Date.now());
+    const list = document.getElementById('daily-leaderboard');
+    const empty = document.getElementById('daily-empty');
+    const label = document.getElementById('daily-date-label');
+    if (!list) {
+      return;
+    }
+    list.innerHTML = '';
+    if (data && data.date && label) {
+      label.textContent = '(' + data.date + ' UTC)';
+    }
+    const rows = (data && data.rows) || [];
+    if (!rows.length) {
+      if (empty) {
+        empty.style.display = 'block';
+      }
+      return;
+    }
+    if (empty) {
+      empty.style.display = 'none';
+    }
+    rows.forEach(function (row, index) {
+      const li = document.createElement('li');
+      const pos = document.createElement('span');
+      pos.className = 'pos';
+      pos.textContent = '#' + (index + 1);
+      const name = document.createElement('span');
+      name.className = 'lname';
+      name.textContent = row.name + (row.userId === myUid ? ' (you)' : '');
+      const best = document.createElement('span');
+      best.className = 'best';
+      best.textContent = row.best;
+      li.appendChild(pos);
+      li.appendChild(name);
+      li.appendChild(best);
+      list.appendChild(li);
+    });
+  }
+
   async function loadLeaderboard(duration) {
     currentDuration = duration;
     document.querySelectorAll('#lb-tabs button').forEach(function (button) {
@@ -270,4 +310,5 @@
 
   loadStats();
   loadLeaderboard(currentDuration);
+  loadDaily();
 })();

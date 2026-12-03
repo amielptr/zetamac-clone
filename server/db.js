@@ -161,6 +161,18 @@ function createDb(dbPath) {
        ORDER BY best DESC, name ASC
        LIMIT ?`,
     ),
+    dailyLeaderboard: db.prepare(
+      `SELECT g.user_id AS userId,
+              COALESCE(u.name, g.name) AS name,
+              MAX(g.score) AS best,
+              COUNT(*) AS games
+       FROM games g
+       LEFT JOIN users u ON u.id = g.user_id
+       WHERE g.mode = 'daily' AND date(g.played_at / 1000, 'unixepoch') = ?
+       GROUP BY g.user_id
+       ORDER BY best DESC, name ASC
+       LIMIT ?`,
+    ),
     userGames: db.prepare(
       'SELECT * FROM games WHERE user_id = ? ORDER BY played_at ASC, id ASC',
     ),
@@ -298,6 +310,17 @@ function createDb(dbPath) {
 
   function leaderboard(duration, limit) {
     return stmts.leaderboard.all(duration, limit || 50).map(function (row) {
+      return {
+        userId: row.userId,
+        name: row.name,
+        best: Number(row.best),
+        games: Number(row.games),
+      };
+    });
+  }
+
+  function dailyLeaderboard(date, limit) {
+    return stmts.dailyLeaderboard.all(String(date), limit || 50).map(function (row) {
       return {
         userId: row.userId,
         name: row.name,
@@ -505,6 +528,7 @@ function createDb(dbPath) {
     percentilesFor: percentilesFor,
     worldReference: worldReference,
     leaderboard: leaderboard,
+    dailyLeaderboard: dailyLeaderboard,
     userGames: userGames,
     createMatch: createMatch,
     setMatchPlayerScore: setMatchPlayerScore,

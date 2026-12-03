@@ -57,21 +57,27 @@ test('two player party match', async function (t) {
   assert.equal(joined.ok, true);
   assert.equal(joined.room.players.length, 2);
 
+  const settings60 = { ...DEFAULTS, duration: 60 };
+  const changed = await emitAck(a, 'room:settings', { settings: settings60 });
+  assert.equal(changed.ok, true);
+  const deniedChange = await emitAck(b, 'room:settings', { settings: settings60 });
+  assert.ok(deniedChange.error);
+
   const badReady = await emitAck(b, 'room:ready', {
     ready: true,
-    settings: { ...DEFAULTS, add: false },
+    settings: { ...settings60, add: false },
   });
   assert.ok(badReady.error);
 
   assert.equal(
-    (await emitAck(a, 'room:ready', { ready: true, settings: DEFAULTS })).ok,
+    (await emitAck(a, 'room:ready', { ready: true, settings: settings60 })).ok,
     true,
   );
   const startErr = await emitAck(a, 'room:start', {});
   assert.ok(startErr.error);
 
   assert.equal(
-    (await emitAck(b, 'room:ready', { ready: true, settings: DEFAULTS })).ok,
+    (await emitAck(b, 'room:ready', { ready: true, settings: settings60 })).ok,
     true,
   );
 
@@ -82,7 +88,7 @@ test('two player party match', async function (t) {
   const starts = await Promise.all([startA, startB]);
   assert.equal(starts[0].seed, starts[1].seed);
   assert.equal(starts[0].startAt, starts[1].startAt);
-  assert.equal(starts[0].duration, 120);
+  assert.equal(starts[0].duration, 60);
   assert.equal(typeof starts[0].seed, 'number');
 
   const scoresPromise = once(b, 'room:scores');
@@ -104,7 +110,7 @@ test('two player party match', async function (t) {
 
   assert.equal(server.db.userGames('ua').length, 1);
   assert.equal(server.db.userGames('ub').length, 1);
-  const board = server.db.leaderboard(120, 10);
+  const board = server.db.leaderboard(60, 10);
   assert.equal(board[0].best, 55);
 
   const c = await connect(url, 'uc', 'Cara');

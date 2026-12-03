@@ -1,5 +1,5 @@
 const crypto = require('node:crypto');
-const { normalize, settingsKey, isDefault } = require('./defaults');
+const { normalize, settingsKey, isDefault, OPS } = require('./defaults');
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 8;
@@ -371,6 +371,38 @@ function attach(io, db) {
       if (allFinished(room)) {
         finalizeMatch(io, db, room);
       }
+    });
+
+    socket.on('room:settings', function (payload, callback) {
+      const room = currentRoom();
+      if (!room) {
+        ack(callback, { error: 'You are not in a party.' });
+        return;
+      }
+      if (room.hostId !== uid) {
+        ack(callback, { error: 'Only the host can change settings.' });
+        return;
+      }
+      if (room.status !== 'lobby') {
+        ack(callback, { error: 'Settings can only change in the lobby.' });
+        return;
+      }
+      const settings = normalize((payload && payload.settings) || {});
+      const hasOp = OPS.some(function (op) {
+        return settings[op];
+      });
+      if (!hasOp) {
+        ack(callback, { error: 'Select at least one operation.' });
+        return;
+      }
+      room.settings = settings;
+      room.key = settingsKey(settings);
+      room.players.forEach(function (player) {
+        player.ready = false;
+        player.settingsKey = null;
+      });
+      ack(callback, { ok: true });
+      broadcast(io, room);
     });
 
     socket.on('room:rematch', function (payload, callback) {

@@ -51,6 +51,42 @@
     return Object.assign({}, DEFAULT_SETTINGS);
   }
 
+  function presets() {
+    const base = defaultSettings();
+    return {
+      easy: Object.assign({}, base, {
+        add_left_max: 20,
+        add_right_max: 20,
+        mul_left_max: 6,
+        mul_right_max: 20,
+      }),
+      medium: Object.assign({}, base),
+      hard: Object.assign({}, base, {
+        add_left_max: 200,
+        add_right_max: 200,
+        mul_left_min: 3,
+        mul_left_max: 20,
+        mul_right_min: 3,
+        mul_right_max: 200,
+      }),
+      expert: Object.assign({}, base, {
+        add_left_max: 200,
+        add_right_max: 200,
+        mul_left_min: 3,
+        mul_left_max: 20,
+        mul_right_min: 3,
+        mul_right_max: 200,
+        sq: true,
+        cube: true,
+        sqrt: true,
+        cbrt: true,
+        binom: true,
+        subst: true,
+        dts: true,
+      }),
+    };
+  }
+
   function getUid() {
     let value = null;
     try {
@@ -140,6 +176,7 @@
     defaultName: defaultName,
     ensureName: ensureName,
     defaultSettings: defaultSettings,
+    presets: presets,
     api: api,
     connectSocket: connectSocket,
   };

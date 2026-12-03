@@ -16,6 +16,10 @@
     startBtn: document.getElementById('start-btn'),
     copyLinkBtn: document.getElementById('copy-link-btn'),
     lobbyMsg: document.getElementById('lobby-msg'),
+    settingsEditor: document.getElementById('settings-editor'),
+    presetSelect: document.getElementById('preset-select'),
+    durationSelect: document.getElementById('duration-select'),
+    applySettings: document.getElementById('apply-settings'),
     opponents: document.getElementById('opponents'),
     resultList: document.getElementById('result-list'),
     resultsNote: document.getElementById('results-note'),
@@ -94,6 +98,12 @@
     });
     els.readyBtn.textContent = ready ? 'Not ready' : "I'm ready";
     const isHost = room.hostId === myUid;
+    if (els.settingsEditor) {
+      els.settingsEditor.style.display = isHost ? 'block' : 'none';
+    }
+    if (els.durationSelect) {
+      els.durationSelect.value = String(room.settings.duration || 120);
+    }
     els.startBtn.style.display = isHost ? 'inline-block' : 'none';
     els.startBtn.disabled = room.status !== 'lobby';
     show('lobby');
@@ -123,6 +133,23 @@
     socket.emit('room:start', {}, function (res) {
       if (res && res.error) {
         els.lobbyMsg.textContent = res.error;
+      }
+    });
+  });
+
+  els.applySettings.addEventListener('click', function () {
+    if (!room) {
+      return;
+    }
+    const chosen = Identity.presets()[els.presetSelect.value] || Identity.defaultSettings();
+    const settings = Object.assign({}, chosen, {
+      duration: Number(els.durationSelect.value) || 120,
+    });
+    socket.emit('room:settings', { settings: settings }, function (res) {
+      if (res && res.error) {
+        els.lobbyMsg.textContent = res.error;
+      } else {
+        els.lobbyMsg.textContent = 'Settings updated — everyone must ready up again.';
       }
     });
   });

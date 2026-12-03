@@ -10,6 +10,28 @@
       <h1>Party <span id="party-code" class="code"></span></h1>
       <p id="copy-status" class="hint"></p>
       <p class="settings-line">Settings: <span id="settings-summary"></span></p>
+      <div id="settings-editor" style="display: none">
+        <label
+          >Preset
+          <select id="preset-select">
+            <option value="easy">Easy</option>
+            <option value="medium" selected>Medium (Zetamac)</option>
+            <option value="hard">Hard</option>
+            <option value="expert">Expert</option>
+          </select></label
+        >
+        <label
+          >Duration
+          <select id="duration-select">
+            <option value="30">30s</option>
+            <option value="60">60s</option>
+            <option value="120" selected>120s</option>
+            <option value="300">300s</option>
+            <option value="600">600s</option>
+          </select></label
+        >
+        <button type="button" id="apply-settings">Apply settings</button>
+      </div>
       <ul id="player-list" class="player-list"></ul>
       <div class="party-actions">
         <button type="button" id="ready-btn">I'm ready</button>

@@ -239,8 +239,13 @@ function createDb(dbPath) {
   function upsertUser(id, name, when) {
     const now = when || Date.now();
     const safeName = String(name || 'Player').slice(0, 24);
-    stmts.upsertUser.run(String(id), safeName, now, now);
-    return { id: String(id), name: safeName };
+    const existing = stmts.getUser.get(String(id));
+    let finalName = safeName;
+    if (existing && /^Player\d{3,6}$/.test(safeName) && !/^Player\d{3,6}$/.test(existing.name)) {
+      finalName = existing.name;
+    }
+    stmts.upsertUser.run(String(id), finalName, now, now);
+    return { id: String(id), name: finalName };
   }
 
   function getUser(id) {

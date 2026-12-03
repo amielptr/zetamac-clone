@@ -2,3 +2,6 @@ node_modules/
 data/
 *.log
 .DS_Store
+cloudflared.exe
+share-server.log
+share-server.err.log

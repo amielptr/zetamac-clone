@@ -610,3 +610,64 @@ table th {
 .drill-steps li {
   margin: 2px 0;
 }
+
+@media (max-width: 560px) {
+  #welcome {
+    width: auto;
+    max-width: calc(100% - 16px);
+    box-sizing: border-box;
+    padding: 14px;
+  }
+  .view {
+    margin: 12px auto;
+    padding: 14px;
+  }
+  #game .banner {
+    margin-top: 170px;
+    font-size: 28px;
+    line-height: 44px;
+    padding: 8px 6px;
+  }
+  #game .banner input {
+    width: 130px;
+    font-size: 28px;
+  }
+  #game .banner p.correct {
+    font-size: 28px;
+    line-height: 42px;
+  }
+  #game span.left,
+  #game span.correct {
+    font-size: 15px;
+  }
+  .code {
+    font-size: 22px;
+    letter-spacing: 2px;
+  }
+  .opponents {
+    position: static;
+    text-align: left;
+    margin-top: 12px;
+  }
+  .exam-problem,
+  .exam-prompt {
+    font-size: 32px;
+  }
+  .exam-options {
+    grid-template-columns: 1fr;
+  }
+  .exam-option {
+    font-size: 18px;
+  }
+  .drill-prompt {
+    font-size: 28px;
+  }
+  #drill-answer {
+    width: 120px;
+  }
+  #stats-page table th,
+  #stats-page table td {
+    font-size: 12px;
+    padding: 3px 4px;
+  }
+}

@@ -3,6 +3,7 @@
   const codeParam = params.get('code');
   const isCreate = params.get('create') === '1';
   const inviteUid = params.get('invite');
+  const spectateParam = params.get('spectate') === '1';
 
   const els = {
     lobby: document.getElementById('lobby'),
@@ -16,6 +17,10 @@
     startBtn: document.getElementById('start-btn'),
     copyLinkBtn: document.getElementById('copy-link-btn'),
     lobbyMsg: document.getElementById('lobby-msg'),
+    spectator: document.getElementById('spectator'),
+    spectatorCode: document.getElementById('spectator-code'),
+    spectatorSettings: document.getElementById('spectator-settings'),
+    spectatorPlayers: document.getElementById('spectator-players'),
     settingsEditor: document.getElementById('settings-editor'),
     presetSelect: document.getElementById('preset-select'),
     durationSelect: document.getElementById('duration-select'),
@@ -39,6 +44,8 @@
 
   let room = null;
   let ready = false;
+  let isSpectator = false;
+  let liveScores = {};
 
   function describe(s) {
     const parts = [];
@@ -60,6 +67,7 @@
     els.lobby.style.display = view === 'lobby' ? 'block' : 'none';
     els.game.style.display = view === 'game' ? 'block' : 'none';
     els.results.style.display = view === 'results' ? 'block' : 'none';
+    els.spectator.style.display = view === 'spectator' ? 'block' : 'none';
   }
 
   function showOverlay(text) {
@@ -111,10 +119,36 @@
 
   function applyRoom(next) {
     room = next;
+    if (isSpectator) {
+      renderSpectator(liveScores);
+      return;
+    }
     if (next.status === 'lobby') {
       hideOverlay();
       renderLobby();
     }
+  }
+
+  function renderSpectator(scores) {
+    if (!room) {
+      return;
+    }
+    liveScores = scores || liveScores || {};
+    els.spectatorCode.textContent = room.code;
+    els.spectatorSettings.textContent = describe(room.settings);
+    els.spectatorPlayers.innerHTML = '';
+    room.players.forEach(function (p) {
+      const li = document.createElement('li');
+      const name = document.createElement('span');
+      name.textContent = p.name + (p.userId === room.hostId ? ' — host' : '');
+      const value = document.createElement('strong');
+      const live = liveScores[p.userId];
+      value.textContent = live === undefined ? p.score : live;
+      li.appendChild(name);
+      li.appendChild(value);
+      els.spectatorPlayers.appendChild(li);
+    });
+    show('spectator');
   }
 
   els.readyBtn.addEventListener('click', function () {
@@ -181,7 +215,21 @@
     });
   });
 
+  function handleSpectate(res) {
+    if (!res || res.error) {
+      els.lobbyMsg.textContent = (res && res.error) || 'Could not spectate.';
+      return;
+    }
+    isSpectator = true;
+    applyRoom(res.room);
+  }
+
   socket.on('connect', function () {
+    if (spectateParam) {
+      isSpectator = true;
+      socket.emit('room:spectate', { code: codeParam }, handleSpectate);
+      return;
+    }
     if (isCreate) {
       let pending = {};
       try {
@@ -226,11 +274,17 @@
       });
     } else if (codeParam) {
       socket.emit('room:join', { code: codeParam }, function (res) {
-        if (!res || res.error) {
-          els.lobbyMsg.textContent = (res && res.error) || 'Could not join party.';
+        if (res && res.ok) {
+          applyRoom(res.room);
           return;
         }
-        applyRoom(res.room);
+        const error = (res && res.error) || '';
+        if (/already started/i.test(error)) {
+          isSpectator = true;
+          socket.emit('room:spectate', { code: codeParam }, handleSpectate);
+        } else {
+          els.lobbyMsg.textContent = error || 'Could not join party.';
+        }
       });
     } else {
       window.location.href = 'index.html';
@@ -240,10 +294,18 @@
   socket.on('room:state', applyRoom);
 
   socket.on('match:start', function (payload) {
+    if (isSpectator) {
+      renderSpectator(liveScores);
+      return;
+    }
     startMatch(payload);
   });
 
   socket.on('room:scores', function (payload) {
+    if (isSpectator) {
+      renderSpectator(payload.scores);
+      return;
+    }
     renderOpponents(payload.scores);
   });
 

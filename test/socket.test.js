@@ -96,6 +96,16 @@ test('two player party match', async function (t) {
   const scores = await scoresPromise;
   assert.equal(scores.scores.ua, 7);
 
+  const spectator = await connect(url, 'us', 'Spec');
+  const spec = await emitAck(spectator, 'room:spectate', { code: code });
+  assert.equal(spec.ok, true);
+  assert.equal(spec.spectator, true);
+  const specScores = once(spectator, 'room:scores');
+  a.emit('room:score', { score: 8 });
+  const seen = await specScores;
+  assert.equal(seen.scores.ua, 8);
+  spectator.close();
+
   const resultsA = once(a, 'match:results');
   const resultsB = once(b, 'match:results');
   await emitAck(a, 'room:finish', { score: 40 });

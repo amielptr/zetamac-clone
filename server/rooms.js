@@ -34,6 +34,7 @@ function publicRoom(room) {
     hostId: room.hostId,
     settings: room.settings,
     status: room.status,
+    spectatorCount: room.spectators ? room.spectators.size : 0,
     players: Array.from(room.players.values()).map(function (player) {
       return {
         userId: player.id,
@@ -221,6 +222,7 @@ function attach(io, db) {
         status: 'lobby',
         createdAt: Date.now(),
         players: new Map(),
+        spectators: new Set(),
         matchId: null,
         seed: null,
         startAt: null,
@@ -228,6 +230,7 @@ function attach(io, db) {
       rooms.set(code, room);
       socket.join(code);
       socket.data.code = code;
+      socket.data.spectator = false;
       ensurePlayer(room).ready = false;
       ack(callback, { ok: true, code: code, room: publicRoom(room) });
       broadcast(io, room);
@@ -252,8 +255,29 @@ function attach(io, db) {
       }
       socket.join(room.code);
       socket.data.code = room.code;
+      socket.data.spectator = false;
       ensurePlayer(room).ready = false;
       ack(callback, { ok: true, code: room.code, room: publicRoom(room) });
+      broadcast(io, room);
+    });
+
+    socket.on('room:spectate', function (payload, callback) {
+      const room = findRoomByCode(payload && payload.code);
+      if (!room) {
+        ack(callback, { error: 'Party not found. Check the code.' });
+        return;
+      }
+      socket.join(room.code);
+      socket.data.code = room.code;
+      socket.data.spectator = true;
+      if (!room.spectators) {
+        room.spectators = new Set();
+      }
+      room.spectators.add(uid);
+      ack(callback, { ok: true, spectator: true, code: room.code, room: publicRoom(room) });
+      if (room.status === 'playing') {
+        io.to(socket.id).emit('room:scores', { scores: scoresOf(room) });
+      }
       broadcast(io, room);
     });
 
@@ -448,6 +472,15 @@ function attach(io, db) {
       if (!room) {
         return;
       }
+      if (socket.data.spectator) {
+        socket.leave(room.code);
+        socket.data.code = null;
+        socket.data.spectator = false;
+        if (room.spectators) {
+          room.spectators.delete(uid);
+        }
+        return;
+      }
       socket.leave(room.code);
       socket.data.code = null;
       const player = room.players.get(uid);
@@ -495,6 +528,12 @@ function attach(io, db) {
       removeUserSocket(uid, socket.id);
       const room = currentRoom();
       if (!room) {
+        return;
+      }
+      if (socket.data.spectator) {
+        if (room.spectators) {
+          room.spectators.delete(uid);
+        }
         return;
       }
       const player = room.players.get(uid);

@@ -671,3 +671,111 @@ table th {
     padding: 3px 4px;
   }
 }
+
+#bot-editor {
+  margin: 8px 0;
+}
+#bot-editor select,
+#bot-editor button {
+  font-family: inherit;
+  margin-right: 6px;
+  cursor: pointer;
+}
+.chat {
+  margin: 12px 0;
+  border-top: 1px solid #bbbbbb;
+  padding-top: 8px;
+}
+.chat-title {
+  font-weight: bold;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.chat-messages {
+  max-height: 140px;
+  overflow-y: auto;
+  background: #eeeeee;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+.chat-msg {
+  margin: 2px 0;
+}
+.chat-msg .who {
+  font-weight: bold;
+}
+.chat-form {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.chat-form input {
+  flex: 1;
+  font-family: inherit;
+}
+.chat-form button {
+  font-family: inherit;
+  cursor: pointer;
+}
+.comparison-panel {
+  position: absolute;
+  top: 52px;
+  left: 20px;
+  width: 300px;
+  font-size: 13px;
+}
+.comparison-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.comparison-title {
+  font-weight: bold;
+}
+.link-btn {
+  font-family: inherit;
+  background: none;
+  border: none;
+  color: #0044cc;
+  cursor: pointer;
+  padding: 0;
+  font-size: 12px;
+  text-decoration: underline;
+}
+.comparison-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 0;
+}
+.comparison-name {
+  flex: 0 0 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.comparison-bar {
+  flex: 1;
+  height: 8px;
+  background: #cccccc;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.comparison-fill {
+  display: block;
+  height: 100%;
+  background: #0044cc;
+}
+.comparison-row strong {
+  width: 28px;
+  text-align: right;
+}
+@media (max-width: 560px) {
+  .comparison-panel {
+    position: static;
+    width: auto;
+    margin: 10px 0;
+  }
+}

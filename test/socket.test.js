@@ -82,6 +82,51 @@ test('tournament rounds accumulate totals', async function (t) {
   assert.equal(res.tournament.totals.tb, 13);
 });
 
+test('bot opponent and party chat', async function (t) {
+  const server = createServer({ dbPath: ':memory:' });
+  await new Promise(function (resolve) {
+    server.httpServer.listen(0, resolve);
+  });
+  const port = server.httpServer.address().port;
+  const url = 'http://127.0.0.1:' + port;
+  const a = await connect(url, 'ba', 'Ann');
+  t.after(function () {
+    a.close();
+    server.io.close();
+    server.httpServer.close();
+    server.db.close();
+  });
+
+  const created = await emitAck(a, 'room:create', { settings: DEFAULTS });
+  const code = created.code;
+
+  const stateP = once(a, 'room:state');
+  const add = await emitAck(a, 'room:addBot', { difficulty: 'hard' });
+  assert.equal(add.ok, true);
+  const state = await stateP;
+  assert.equal(state.players.length, 2);
+  assert.ok(state.players.some(function (p) { return p.isBot; }));
+  assert.ok(state.bot && state.bot.difficulty === 'hard');
+
+  const chatP = once(a, 'room:chat');
+  a.emit('room:chat', { text: 'hello' });
+  const message = await chatP;
+  assert.equal(message.name, 'Ann');
+  assert.equal(message.text, 'hello');
+
+  assert.equal((await emitAck(a, 'room:ready', { ready: true, settings: DEFAULTS })).ok, true);
+  const resultsP = once(a, 'match:results');
+  const start = await emitAck(a, 'room:start', {});
+  assert.equal(start.ok, true);
+  await emitAck(a, 'room:finish', { score: 10 });
+  const results = await resultsP;
+  assert.equal(results.results.length, 2);
+  assert.ok(results.results.some(function (r) { return r.isBot; }));
+  const human = results.results.find(function (r) { return !r.isBot; });
+  assert.equal(human.score, 10);
+  assert.equal(human.rating, null);
+});
+
 test('two player party match', async function (t) {
   const server = createServer({ dbPath: ':memory:' });
   await new Promise(function (resolve) {

@@ -46,7 +46,34 @@
         <button type="button" id="apply-tournament">Apply</button>
       </div>
       <p id="tournament-info" class="hint"></p>
+      <div id="bot-editor" style="display: none">
+        <label
+          >Bot difficulty
+          <select id="bot-difficulty">
+            <option value="easy">Easy</option>
+            <option value="medium" selected>Medium</option>
+            <option value="hard">Hard</option>
+            <option value="expert">Expert</option>
+          </select></label
+        >
+        <button type="button" id="add-bot">Add bot</button>
+        <button type="button" id="remove-bot" style="display: none">Remove bot</button>
+      </div>
       <ul id="player-list" class="player-list"></ul>
+      <div id="chat" class="chat">
+        <div class="chat-title">Party chat</div>
+        <div id="chat-messages" class="chat-messages"></div>
+        <form id="chat-form" class="chat-form">
+          <input
+            id="chat-input"
+            type="text"
+            maxlength="200"
+            placeholder="Message"
+            autocomplete="off"
+          />
+          <button type="submit">Send</button>
+        </form>
+      </div>
       <div class="party-actions">
         <button type="button" id="ready-btn">I'm ready</button>
         <button type="button" id="start-btn" style="display: none">Start match</button>
@@ -70,6 +97,13 @@
         </div>
       </div>
       <div id="opponents" class="opponents"></div>
+      <div id="comparison-panel" class="comparison-panel">
+        <div class="comparison-head">
+          <span class="comparison-title">Live comparison</span>
+          <button type="button" id="toggle-comparison" class="link-btn">Hide</button>
+        </div>
+        <div id="comparison" class="comparison"></div>
+      </div>
     </div>
 
     <div id="spectator" class="view" style="display: none">

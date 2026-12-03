@@ -30,6 +30,16 @@
     applyTournament: document.getElementById('apply-tournament'),
     tournamentInfo: document.getElementById('tournament-info'),
     nextRound: document.getElementById('next-round'),
+    botEditor: document.getElementById('bot-editor'),
+    botDifficulty: document.getElementById('bot-difficulty'),
+    addBot: document.getElementById('add-bot'),
+    removeBot: document.getElementById('remove-bot'),
+    comparisonPanel: document.getElementById('comparison-panel'),
+    comparison: document.getElementById('comparison'),
+    toggleComparison: document.getElementById('toggle-comparison'),
+    chatMessages: document.getElementById('chat-messages'),
+    chatInput: document.getElementById('chat-input'),
+    chatForm: document.getElementById('chat-form'),
     opponents: document.getElementById('opponents'),
     resultList: document.getElementById('result-list'),
     resultsNote: document.getElementById('results-note'),
@@ -51,6 +61,13 @@
   let ready = false;
   let isSpectator = false;
   let liveScores = {};
+  let comparisonHidden = false;
+  try {
+    comparisonHidden = localStorage.getItem('zb_compare_hidden') === '1';
+  } catch (e) {
+    comparisonHidden = false;
+  }
+  let lastScores = {};
 
   function describe(s) {
     const parts = [];
@@ -103,8 +120,14 @@
         (p.userId === myUid ? ' (you)' : '') +
         (p.userId === room.hostId ? ' — host' : '');
       const status = document.createElement('span');
-      status.className = 'badge ' + (p.ready ? 'ok' : 'wait');
-      status.textContent = p.connected ? (p.ready ? 'ready' : 'not ready') : 'offline';
+      status.className = 'badge ' + (p.isBot || p.ready ? 'ok' : 'wait');
+      status.textContent = p.isBot
+        ? 'bot'
+        : p.connected
+          ? p.ready
+            ? 'ready'
+            : 'not ready'
+          : 'offline';
       li.appendChild(name);
       li.appendChild(status);
       els.playerList.appendChild(li);
@@ -129,6 +152,13 @@
         tournament.rounds > 0
           ? 'Tournament: round ' + tournament.round + ' of ' + tournament.rounds
           : '';
+    }
+    if (els.botEditor) {
+      els.botEditor.style.display = isHost ? 'block' : 'none';
+    }
+    if (els.addBot && els.removeBot) {
+      els.addBot.style.display = room.bot ? 'none' : 'inline-block';
+      els.removeBot.style.display = room.bot ? 'inline-block' : 'none';
     }
     els.startBtn.style.display = isHost ? 'inline-block' : 'none';
     els.startBtn.disabled = room.status !== 'lobby';
@@ -229,6 +259,45 @@
         els.resultsNote.textContent = res.error;
       }
     });
+  });
+
+  els.addBot.addEventListener('click', function () {
+    if (!room) {
+      return;
+    }
+    socket.emit('room:addBot', { difficulty: els.botDifficulty.value }, function (res) {
+      if (res && res.error) {
+        els.lobbyMsg.textContent = res.error;
+      }
+    });
+  });
+
+  els.removeBot.addEventListener('click', function () {
+    socket.emit('room:removeBot', {}, function (res) {
+      if (res && res.error) {
+        els.lobbyMsg.textContent = res.error;
+      }
+    });
+  });
+
+  els.toggleComparison.addEventListener('click', function () {
+    comparisonHidden = !comparisonHidden;
+    try {
+      localStorage.setItem('zb_compare_hidden', comparisonHidden ? '1' : '0');
+    } catch (e) {
+      /* ignore */
+    }
+    renderComparison(lastScores);
+  });
+
+  els.chatForm.addEventListener('submit', function (event) {
+    event.preventDefault();
+    const text = els.chatInput.value.trim();
+    if (!text) {
+      return;
+    }
+    socket.emit('room:chat', { text: text });
+    els.chatInput.value = '';
   });
 
   els.copyLinkBtn.addEventListener('click', function () {
@@ -356,6 +425,9 @@
     showResults(payload);
   });
 
+  socket.on('room:chat', appendChat);
+  socket.on('chat:history', renderChatHistory);
+
   socket.on('connect_error', function () {
     els.lobbyMsg.textContent = 'Could not reach the game server.';
   });
@@ -376,6 +448,91 @@
       div.appendChild(value);
       els.opponents.appendChild(div);
     });
+    renderComparison(scores);
+  }
+
+  function renderComparison(scores) {
+    if (scores) {
+      lastScores = scores;
+    }
+    if (!els.comparison || !els.comparisonPanel) {
+      return;
+    }
+    if (comparisonHidden) {
+      els.comparison.innerHTML = '';
+      els.comparison.style.display = 'none';
+      els.toggleComparison.textContent = 'Show';
+      els.comparisonPanel.style.display = 'block';
+      return;
+    }
+    els.comparison.style.display = 'block';
+    els.toggleComparison.textContent = 'Hide';
+    els.comparison.innerHTML = '';
+    if (!room) {
+      return;
+    }
+    const entries = room.players
+      .map(function (p) {
+        const live = lastScores[p.userId];
+        return {
+          userId: p.userId,
+          name: p.name,
+          score: live === undefined ? p.score : live,
+        };
+      })
+      .sort(function (a, b) {
+        return b.score - a.score;
+      });
+    const max = Math.max(
+      1,
+      ...entries.map(function (entry) {
+        return entry.score;
+      }),
+    );
+    entries.forEach(function (entry) {
+      const row = document.createElement('div');
+      row.className = 'comparison-row';
+      const name = document.createElement('span');
+      name.className = 'comparison-name';
+      name.textContent = entry.name + (entry.userId === myUid ? ' (you)' : '');
+      const bar = document.createElement('span');
+      bar.className = 'comparison-bar';
+      const fill = document.createElement('span');
+      fill.className = 'comparison-fill';
+      fill.style.width = Math.round((entry.score / max) * 100) + '%';
+      bar.appendChild(fill);
+      const value = document.createElement('strong');
+      value.textContent = entry.score;
+      row.appendChild(name);
+      row.appendChild(bar);
+      row.appendChild(value);
+      els.comparison.appendChild(row);
+    });
+  }
+
+  function appendChat(message) {
+    if (!els.chatMessages) {
+      return;
+    }
+    const div = document.createElement('div');
+    div.className = 'chat-msg';
+    const who = document.createElement('span');
+    who.className = 'who';
+    who.textContent = message.name + ': ';
+    const text = document.createElement('span');
+    text.textContent = message.text;
+    div.appendChild(who);
+    div.appendChild(text);
+    els.chatMessages.appendChild(div);
+    els.chatMessages.scrollTop = els.chatMessages.scrollHeight;
+  }
+
+  function renderChatHistory(messages) {
+    if (!els.chatMessages) {
+      return;
+    }
+    els.chatMessages.innerHTML = '';
+    (messages || []).forEach(appendChat);
   }
 
   function resetGameView() {

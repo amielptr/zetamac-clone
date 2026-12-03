@@ -1,11 +1,88 @@
 const crypto = require('node:crypto');
 const { normalize, settingsKey, isDefault, OPS } = require('./defaults');
+const { scoreAtPercentile } = require('./world');
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const MAX_PLAYERS = 8;
 
+const BOT_NAMES = {
+  easy: 'Bot (Easy)',
+  medium: 'Bot (Medium)',
+  hard: 'Bot (Hard)',
+  expert: 'Bot (Expert)',
+};
+const BOT_PERCENTILE = { easy: 35, medium: 55, hard: 72, expert: 88 };
+
 const rooms = new Map();
 const userSockets = new Map();
+
+function scoresObject(room) {
+  const scores = {};
+  room.players.forEach(function (player) {
+    scores[player.id] = player.score;
+  });
+  return scores;
+}
+
+function clearBot(room) {
+  if (room.botInterval) {
+    clearInterval(room.botInterval);
+    room.botInterval = null;
+  }
+}
+
+function readyBot(room) {
+  if (!room.bot) {
+    return;
+  }
+  const bot = room.players.get(room.bot.id);
+  if (bot) {
+    bot.ready = true;
+    bot.settingsKey = room.key;
+  }
+}
+
+function botTargetScore(db, room) {
+  const percentile = BOT_PERCENTILE[room.bot.difficulty] || 55;
+  const reference = db.worldReference(room.settings);
+  const anchors = reference.anchors.map(function (a) {
+    return [a.percentile, a.score];
+  });
+  const base = scoreAtPercentile(anchors, percentile) || 30;
+  const jitter = 0.9 + Math.random() * 0.2;
+  return Math.max(1, Math.round(base * jitter));
+}
+
+function startBotSimulation(io, db, room) {
+  clearBot(room);
+  if (!room.bot) {
+    return;
+  }
+  const bot = room.players.get(room.bot.id);
+  if (!bot) {
+    return;
+  }
+  const target = botTargetScore(db, room);
+  const durationMs = (room.settings.duration || 120) * 1000;
+  const startAt = room.startAt || Date.now();
+  bot.score = 0;
+  bot.finished = false;
+  room.botInterval = setInterval(function () {
+    if (room.status !== 'playing') {
+      return;
+    }
+    const elapsed = Date.now() - startAt;
+    const frac = Math.max(0, Math.min(1, elapsed / durationMs));
+    const next = Math.min(target, Math.floor(target * frac));
+    if (next !== bot.score) {
+      bot.score = next;
+      io.to(room.code).emit('room:scores', { scores: scoresObject(room) });
+    }
+    if (frac >= 1) {
+      clearBot(room);
+    }
+  }, 500);
+}
 
 function newCode() {
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -35,6 +112,7 @@ function publicRoom(room) {
     settings: room.settings,
     status: room.status,
     spectatorCount: room.spectators ? room.spectators.size : 0,
+    bot: room.bot ? { id: room.bot.id, difficulty: room.bot.difficulty } : null,
     tournament: {
       rounds: room.tournamentRounds || 0,
       round: room.round || 1,
@@ -45,9 +123,10 @@ function publicRoom(room) {
         userId: player.id,
         name: player.name,
         ready: player.ready,
-        connected: Boolean(player.sockets.size),
+        connected: player.isBot ? true : Boolean(player.sockets.size),
         score: player.score,
         finished: player.finished,
+        isBot: Boolean(player.isBot),
       };
     }),
   };
@@ -95,13 +174,20 @@ function findRoomByCode(code) {
 
 function removePlayer(io, room, uid) {
   room.players.delete(uid);
+  const humans = Array.from(room.players.values()).filter(function (player) {
+    return !player.isBot;
+  });
   if (room.hostId === uid) {
-    const next = Array.from(room.players.values()).find(function (p) {
-      return p.sockets.size > 0;
-    }) || Array.from(room.players.values())[0];
+    const next =
+      humans.find(function (player) {
+        return player.sockets.size > 0;
+      }) ||
+      humans[0] ||
+      null;
     room.hostId = next ? next.id : null;
   }
-  if (room.players.size === 0) {
+  if (humans.length === 0) {
+    clearBot(room);
     rooms.delete(room.code);
     return;
   }
@@ -112,21 +198,31 @@ function finalizeMatch(io, db, room) {
   if (room.status !== 'playing') {
     return;
   }
+  clearBot(room);
   db.finishMatch(room.matchId, Date.now());
   const ranked = isDefault(room.settings);
   const results = Array.from(room.players.values()).map(function (player) {
+    if (player.isBot) {
+      player.finished = true;
+    }
     return {
       userId: player.id,
       name: player.name,
       score: player.score,
-      percentiles: player.percentiles || null,
+      isBot: Boolean(player.isBot),
+      percentiles: player.isBot
+        ? db.percentilesFor(player.score, room.settings)
+        : player.percentiles || null,
       rating: null,
     };
   });
   let elo = null;
-  if (ranked) {
+  const humans = results.filter(function (entry) {
+    return !entry.isBot;
+  });
+  if (ranked && humans.length >= 2) {
     elo = db.applyElo(
-      results.map(function (entry) {
+      humans.map(function (entry) {
         return { userId: entry.userId, score: entry.score };
       }),
     );
@@ -182,9 +278,13 @@ function recordPlayerFinish(db, room, player, score, when, problems) {
 }
 
 function allFinished(room) {
-  return Array.from(room.players.values()).every(function (p) {
-    return p.finished;
-  });
+  return Array.from(room.players.values())
+    .filter(function (player) {
+      return !player.isBot;
+    })
+    .every(function (player) {
+      return player.finished;
+    });
 }
 
 function attach(io, db) {
@@ -255,6 +355,10 @@ function attach(io, db) {
         tournamentRounds: 0,
         round: 1,
         totals: new Map(),
+        bot: null,
+        botInterval: null,
+        botAcc: 0,
+        chat: [],
         matchId: null,
         seed: null,
         startAt: null,
@@ -266,6 +370,7 @@ function attach(io, db) {
       ensurePlayer(room).ready = false;
       ack(callback, { ok: true, code: code, room: publicRoom(room) });
       broadcast(io, room);
+      socket.emit('chat:history', room.chat);
     });
 
     socket.on('room:join', function (payload, callback) {
@@ -291,6 +396,7 @@ function attach(io, db) {
       ensurePlayer(room).ready = false;
       ack(callback, { ok: true, code: room.code, room: publicRoom(room) });
       broadcast(io, room);
+      socket.emit('chat:history', room.chat);
     });
 
     socket.on('room:spectate', function (payload, callback) {
@@ -311,6 +417,7 @@ function attach(io, db) {
         io.to(socket.id).emit('room:scores', { scores: scoresOf(room) });
       }
       broadcast(io, room);
+      socket.emit('chat:history', room.chat);
     });
 
     socket.on('room:ready', function (payload, callback) {
@@ -403,6 +510,7 @@ function attach(io, db) {
           return { userId: p.id, name: p.name };
         }),
       });
+      startBotSimulation(io, db, room);
       broadcast(io, room);
     });
 
@@ -473,6 +581,7 @@ function attach(io, db) {
         player.ready = false;
         player.settingsKey = null;
       });
+      readyBot(room);
       ack(callback, { ok: true });
       broadcast(io, room);
     });
@@ -499,8 +608,102 @@ function attach(io, db) {
         player.ready = false;
         player.settingsKey = null;
       });
+      readyBot(room);
       ack(callback, { ok: true });
       broadcast(io, room);
+    });
+
+    socket.on('room:addBot', function (payload, callback) {
+      const room = currentRoom();
+      if (!room) {
+        ack(callback, { error: 'You are not in a party.' });
+        return;
+      }
+      if (room.hostId !== uid) {
+        ack(callback, { error: 'Only the host can add a bot.' });
+        return;
+      }
+      if (room.status !== 'lobby') {
+        ack(callback, { error: 'Add a bot in the lobby.' });
+        return;
+      }
+      if (room.bot) {
+        ack(callback, { error: 'This party already has a bot.' });
+        return;
+      }
+      if (room.players.size >= MAX_PLAYERS) {
+        ack(callback, { error: 'That party is full.' });
+        return;
+      }
+      const requested = String((payload && payload.difficulty) || 'medium');
+      const difficulty = BOT_NAMES[requested] ? requested : 'medium';
+      const id = 'bot-' + crypto.randomUUID();
+      room.players.set(id, {
+        id: id,
+        name: BOT_NAMES[difficulty],
+        isBot: true,
+        ready: true,
+        settingsKey: room.key,
+        score: 0,
+        finished: false,
+        finishedAt: null,
+        percentiles: null,
+        sockets: new Set(),
+      });
+      room.bot = { id: id, difficulty: difficulty };
+      ack(callback, { ok: true });
+      broadcast(io, room);
+    });
+
+    socket.on('room:removeBot', function (payload, callback) {
+      const room = currentRoom();
+      if (!room) {
+        ack(callback, { error: 'You are not in a party.' });
+        return;
+      }
+      if (room.hostId !== uid) {
+        ack(callback, { error: 'Only the host can remove the bot.' });
+        return;
+      }
+      if (room.status !== 'lobby') {
+        ack(callback, { error: 'Remove the bot in the lobby.' });
+        return;
+      }
+      if (!room.bot) {
+        ack(callback, { error: 'No bot in this party.' });
+        return;
+      }
+      clearBot(room);
+      room.players.delete(room.bot.id);
+      room.bot = null;
+      room.botAcc = 0;
+      ack(callback, { ok: true });
+      broadcast(io, room);
+    });
+
+    socket.on('room:chat', function (payload) {
+      const room = currentRoom();
+      if (!room) {
+        return;
+      }
+      const text = String((payload && payload.text) || '')
+        .replace(/[\u0000-\u001f<>]/g, '')
+        .trim()
+        .slice(0, 200);
+      if (!text) {
+        return;
+      }
+      const now = Date.now();
+      if (socket.data.lastChat && now - socket.data.lastChat < 400) {
+        return;
+      }
+      socket.data.lastChat = now;
+      const message = { name: name, text: text, at: now };
+      room.chat.push(message);
+      if (room.chat.length > 50) {
+        room.chat.shift();
+      }
+      io.to(room.code).emit('room:chat', message);
     });
 
     socket.on('room:next', function (payload, callback) {
@@ -527,6 +730,9 @@ function attach(io, db) {
         player.finishedAt = null;
         player.percentiles = null;
       });
+      clearBot(room);
+      room.botAcc = 0;
+      readyBot(room);
       ack(callback, { ok: true });
       broadcast(io, room);
     });
@@ -555,6 +761,9 @@ function attach(io, db) {
         player.finishedAt = null;
         player.percentiles = null;
       });
+      clearBot(room);
+      room.botAcc = 0;
+      readyBot(room);
       ack(callback, { ok: true });
       broadcast(io, room);
     });

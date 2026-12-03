@@ -229,9 +229,45 @@ function worldPercentile(score, duration) {
   return percentileFromPairs(anchorsFor(duration), score);
 }
 
+// Score at a given percentile (inverse of percentileFromPairs).
+function scoreAtPercentile(pairs, pct) {
+  const anchors = (pairs || [])
+    .map(function (pair) {
+      return { p: Number(pair[0]), s: Number(pair[1]) };
+    })
+    .filter(function (a) {
+      return Number.isFinite(a.p) && Number.isFinite(a.s);
+    })
+    .sort(function (a, b) {
+      return a.p - b.p;
+    });
+  if (!anchors.length) {
+    return null;
+  }
+  const target = Math.max(0, Math.min(100, Number(pct)));
+  if (target <= anchors[0].p) {
+    return anchors[0].s;
+  }
+  const last = anchors[anchors.length - 1];
+  if (target >= last.p) {
+    return last.s;
+  }
+  for (let i = 1; i < anchors.length; i++) {
+    const lo = anchors[i - 1];
+    const hi = anchors[i];
+    if (target <= hi.p) {
+      const span = hi.p - lo.p || 1;
+      const t = (target - lo.p) / span;
+      return lo.s + t * (hi.s - lo.s);
+    }
+  }
+  return last.s;
+}
+
 module.exports = {
   worldPercentile,
   percentileFromPairs,
+  scoreAtPercentile,
   anchorsFor,
   anchorsForSettings,
   difficultyFactor,

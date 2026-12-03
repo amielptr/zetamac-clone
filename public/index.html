@@ -245,6 +245,7 @@
           <p class="correct">Score: 0</p>
           <p class="best"></p>
           <p class="percentiles"></p>
+          <div id="solo-percentile-chart" class="percentile-chart"></div>
           <p>
             <a href="#" class="try-again">Try again</a>
             or <a href="#" class="change-settings">change settings</a>.
@@ -262,6 +263,7 @@
     <script src="/socket.io/socket.io.js"></script>
     <script src="identity.js"></script>
     <script src="game-core.js"></script>
+    <script src="charts.js"></script>
     <script src="app.js"></script>
     <script>
       const welcome = document.getElementById('welcome');
@@ -579,6 +581,10 @@
         answer.value = '';
         game.querySelector('.best').textContent = '';
         game.querySelector('.percentiles').textContent = '';
+        const soloChart = game.querySelector('#solo-percentile-chart');
+        if (soloChart) {
+          soloChart.innerHTML = '';
+        }
       }
 
       function submitSolo(score, options) {
@@ -601,6 +607,10 @@
             mode: 'solo',
           }),
         }).then(function (data) {
+          const chart = game.querySelector('#solo-percentile-chart');
+          if (chart) {
+            chart.innerHTML = '';
+          }
           if (data && data.isDefault && data.percentiles) {
             el.textContent =
               'Ranked — better than ' +
@@ -608,6 +618,16 @@
               '% of players here and ' +
               data.percentiles.world +
               '% worldwide.';
+            if (chart && data.worldReference && data.worldReference.anchors && window.Charts) {
+              window.Charts.distribution(chart, {
+                anchors: data.worldReference.anchors.map(function (a) {
+                  return [a.percentile, a.score];
+                }),
+                score: score,
+                percentile: data.percentiles.world,
+                height: 150,
+              });
+            }
           } else if (data && !data.isDefault) {
             el.textContent = 'Custom settings — not ranked, so no percentile.';
           } else {

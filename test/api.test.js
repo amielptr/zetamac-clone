@@ -37,6 +37,7 @@ test('rest api', async function (t) {
   assert.equal(res.status, 200);
   assert.equal(body.isDefault, true);
   assert.ok(body.percentiles && body.percentiles.world !== null);
+  assert.ok(body.worldReference && body.worldReference.anchors.length >= 5);
 
   res = await postJson(base + '/games', {
     uid: 'u1',
@@ -52,6 +53,7 @@ test('rest api', async function (t) {
   body = await res.json();
   assert.equal(body.totalGames, 2);
   assert.equal(body.user.name, 'Alice');
+  assert.ok(body.worldReference && body.worldReference.anchors.length >= 5);
 
   res = await fetch(base + '/leaderboard?duration=120');
   body = await res.json();

@@ -66,6 +66,27 @@
     );
   }
 
+  function renderPercentileChart(stats) {
+    const section = document.getElementById('percentile-section');
+    if (!section) {
+      return;
+    }
+    if (!stats.defaultPercentiles || !stats.worldReference) {
+      section.style.display = 'none';
+      return;
+    }
+    section.style.display = 'block';
+    document.getElementById('percentile-duration').textContent =
+      stats.defaultPercentiles.duration;
+    window.Charts.distribution(document.getElementById('percentile-chart'), {
+      anchors: stats.worldReference.anchors.map(function (a) {
+        return [a.percentile, a.score];
+      }),
+      score: stats.defaultPercentiles.score,
+      percentile: stats.defaultPercentiles.world,
+    });
+  }
+
   function renderRecent(stats) {
     const tbody = document.querySelector('#recent tbody');
     tbody.innerHTML = '';
@@ -101,6 +122,7 @@
     document.getElementById('empty').style.display = 'none';
     document.getElementById('content').style.display = 'block';
     renderCards(stats);
+    renderPercentileChart(stats);
     renderCharts(stats);
     renderRecent(stats);
   }

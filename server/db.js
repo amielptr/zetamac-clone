@@ -385,6 +385,7 @@ function createDb(dbPath) {
     const defaultPercentiles = bestDefault
       ? Object.assign({ score: bestDefault.score, duration: bestDefault.duration }, percentilesFor(bestDefault.score, bestDefault.duration))
       : null;
+    const worldRef = bestDefault ? worldReference(bestDefault.duration) : null;
 
     const latest = games.length ? games[games.length - 1] : null;
 
@@ -403,6 +404,7 @@ function createDb(dbPath) {
       distribution: distribution,
       bucketSize: bucketSize,
       defaultPercentiles: defaultPercentiles,
+      worldReference: worldRef,
     };
   }
 

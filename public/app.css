@@ -388,3 +388,9 @@ table th {
   border-color: #0044cc;
   font-weight: bold;
 }
+
+.percentile-chart {
+  max-width: 460px;
+  margin: 8px auto 0;
+  line-height: normal;
+}

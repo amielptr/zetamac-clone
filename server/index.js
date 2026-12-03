@@ -62,6 +62,7 @@ function createServer(options) {
         isDefault: recorded.isDefault,
         duration: recorded.duration,
         percentiles: percentiles,
+        worldReference: recorded.isDefault ? db.worldReference(recorded.duration) : null,
       });
     } catch (err) {
       res.status(500).json({ error: 'could not record game' });

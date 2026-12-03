@@ -462,3 +462,39 @@ table th {
   font-family: inherit;
   cursor: pointer;
 }
+
+#exam-row {
+  margin: 6px 0 0;
+}
+.exam-hud {
+  display: flex;
+  justify-content: space-between;
+  font-size: 18px;
+  margin-bottom: 24px;
+}
+.exam-problem {
+  font-size: 48px;
+  text-align: center;
+  margin: 24px 0 14px;
+}
+#exam-answer {
+  display: block;
+  margin: 0 auto;
+  width: 220px;
+  font-size: 40px;
+  font-family: inherit;
+  text-align: center;
+}
+.exam-feedback {
+  min-height: 28px;
+  margin-top: 12px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: bold;
+}
+.exam-feedback.ok {
+  color: #1f8a3b;
+}
+.exam-feedback.bad {
+  color: #b42318;
+}

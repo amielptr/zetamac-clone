@@ -1,0 +1,47 @@
+<!doctype html>
+<html>
+  <head>
+    <title>80-in-8 Exam - Arithmetic Game</title>
+    <link href="app.css" rel="stylesheet" />
+  </head>
+  <body class="exam-page">
+    <div class="view">
+      <p class="back"><a href="index.html">← Home</a></p>
+
+      <div id="exam-start">
+        <h1>80-in-8 Exam</h1>
+        <p
+          >80 questions in 8 minutes. <strong>+1</strong> for a correct answer,
+          <strong>−2</strong> for a wrong one. Your score never goes below 0 and
+          you can't go back.</p
+        >
+        <p class="hint">Type an answer and press Enter to submit.</p>
+        <button type="button" id="exam-begin">Start exam</button>
+      </div>
+
+      <div id="exam-run" style="display: none">
+        <div class="exam-hud">
+          <span id="exam-timer">8:00</span>
+          <span id="exam-count">1 / 80</span>
+          <span id="exam-score">Score: 0</span>
+        </div>
+        <div class="exam-problem"><span id="exam-problem-text"></span> =</div>
+        <input id="exam-answer" autocomplete="off" inputmode="numeric" />
+        <div id="exam-feedback" class="exam-feedback"></div>
+      </div>
+
+      <div id="exam-end" style="display: none">
+        <h1>Exam complete</h1>
+        <p id="exam-final"></p>
+        <p id="exam-breakdown" class="hint"></p>
+        <div class="party-actions">
+          <button type="button" id="exam-again">Try again</button>
+          <a href="index.html">Home</a>
+        </div>
+      </div>
+    </div>
+
+    <script src="game-core.js"></script>
+    <script src="exam.js"></script>
+  </body>
+</html>

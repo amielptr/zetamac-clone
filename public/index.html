@@ -704,25 +704,26 @@
           if (chart) {
             chart.innerHTML = '';
           }
-          if (data && data.isDefault && data.percentiles) {
+          if (data && data.percentiles) {
+            const userBase = data.percentiles.userBase;
+            const world = data.percentiles.world;
+            const label = data.isDefault ? 'Ranked' : 'These settings';
+            const baseText =
+              userBase === null || userBase === undefined
+                ? 'first recorded on these settings'
+                : 'better than ' + userBase + '% on these settings';
             el.textContent =
-              'Ranked — better than ' +
-              data.percentiles.userBase +
-              '% of players here and ' +
-              data.percentiles.world +
-              '% worldwide.';
+              label + ' — ' + baseText + ' and ' + world + '% worldwide (estimated).';
             if (chart && data.worldReference && data.worldReference.anchors && window.Charts) {
               window.Charts.distribution(chart, {
                 anchors: data.worldReference.anchors.map(function (a) {
                   return [a.percentile, a.score];
                 }),
                 score: score,
-                percentile: data.percentiles.world,
+                percentile: world,
                 height: 150,
               });
             }
-          } else if (data && !data.isDefault) {
-            el.textContent = 'Custom settings — not ranked, so no percentile.';
           } else {
             el.textContent = '';
           }

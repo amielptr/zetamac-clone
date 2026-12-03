@@ -55,15 +55,13 @@ function createServer(options) {
         matchId: body.matchId ? String(body.matchId).slice(0, 64) : null,
         problems: Array.isArray(body.problems) ? body.problems : [],
       });
-      const percentiles = recorded.isDefault
-        ? db.percentilesFor(score, recorded.duration)
-        : null;
+      const percentiles = db.percentilesFor(score, recorded.settings);
       res.json({
         id: recorded.id,
         isDefault: recorded.isDefault,
         duration: recorded.duration,
         percentiles: percentiles,
-        worldReference: recorded.isDefault ? db.worldReference(recorded.duration) : null,
+        worldReference: db.worldReference(recorded.settings),
       });
     } catch (err) {
       res.status(500).json({ error: 'could not record game' });

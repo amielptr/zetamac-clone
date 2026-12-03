@@ -51,7 +51,8 @@ test('rest api', async function (t) {
   });
   body = await res.json();
   assert.equal(body.isDefault, false);
-  assert.equal(body.percentiles, null);
+  assert.ok(body.percentiles && body.percentiles.world !== null);
+  assert.ok(body.worldReference && body.worldReference.anchors.length >= 5);
 
   res = await fetch(base + '/stats?uid=u1');
   body = await res.json();

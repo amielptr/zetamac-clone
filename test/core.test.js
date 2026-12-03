@@ -41,7 +41,7 @@ test('database records, ranks and excludes custom scores', function () {
   });
   assert.equal(recorded.isDefault, true);
 
-  const solo = db.percentilesFor(50, 120);
+  const solo = db.percentilesFor(50, DEFAULTS);
   assert.equal(solo.userBaseSample, 1);
   assert.equal(solo.userBase, 50);
   assert.ok(solo.world !== null);
@@ -49,7 +49,7 @@ test('database records, ranks and excludes custom scores', function () {
   db.upsertUser('u2', 'Bob');
   db.recordGame({ userId: 'u2', name: 'Bob', settings: DEFAULTS, score: 80 });
 
-  const at50 = db.percentile(50, 120);
+  const at50 = db.percentile(50, DEFAULTS);
   assert.ok(at50.percentile < 50);
 
   let board = db.leaderboard(120, 10);
@@ -96,16 +96,43 @@ test('database records, ranks and excludes custom scores', function () {
 
 test('world reference is seeded into and read from the database', function () {
   const db = createDb(':memory:');
-  const reference = db.worldReference(120);
+  const reference = db.worldReference(DEFAULTS);
   assert.ok(reference.anchors.length >= 5);
   assert.ok(reference.version);
   assert.ok(reference.source.indexOf('ZetaLog') !== -1);
 
-  const fromDb = db.percentilesFor(45, 120);
+  const fromDb = db.percentilesFor(45, DEFAULTS);
   assert.equal(fromDb.world, worldPercentile(45, 120));
-  assert.ok(db.percentilesFor(120, 120).world > fromDb.world);
+  assert.ok(db.percentilesFor(120, DEFAULTS).world > fromDb.world);
 
-  const ref60 = db.worldReference(60);
+  const ref60 = db.worldReference({ ...DEFAULTS, duration: 60 });
   assert.ok(ref60.anchors.length >= 5);
+  db.close();
+});
+
+test('different settings produce different world distributions', function () {
+  const db = createDb(':memory:');
+  const base = db.worldReference(DEFAULTS);
+  const custom = db.worldReference({ ...DEFAULTS, sq: true, cube: true });
+  const baseMedian = base.anchors.find(function (a) {
+    return a.percentile === 50;
+  }).score;
+  const customMedian = custom.anchors.find(function (a) {
+    return a.percentile === 50;
+  }).score;
+  assert.notEqual(baseMedian, customMedian);
+  assert.ok(customMedian < baseMedian, 'harder settings should scale scores down');
+
+  const easy = db.worldReference({
+    ...DEFAULTS,
+    add_left_max: 20,
+    add_right_max: 20,
+    mul_left_max: 6,
+    mul_right_max: 20,
+  });
+  const easyMedian = easy.anchors.find(function (a) {
+    return a.percentile === 50;
+  }).score;
+  assert.ok(easyMedian > baseMedian, 'easier settings should scale scores up');
   db.close();
 });

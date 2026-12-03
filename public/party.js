@@ -315,17 +315,37 @@
       if (entry.percentiles) {
         const p = document.createElement('div');
         p.className = 'hint';
+        const base =
+          entry.percentiles.userBase === null || entry.percentiles.userBase === undefined
+            ? 'First recorded on these settings'
+            : 'Better than ' + entry.percentiles.userBase + '% here';
         p.textContent =
-          'Better than ' +
-          entry.percentiles.userBase +
-          '% of players here, ' +
-          entry.percentiles.world +
-          '% worldwide.';
+          base + ', ' + entry.percentiles.world + '% worldwide (estimated).';
         li.appendChild(p);
       }
       els.resultList.appendChild(li);
     });
-    els.resultsNote.textContent = payload.isDefault ? '' : 'Custom settings — scores are not ranked.';
+    els.resultsNote.textContent = payload.isDefault
+      ? ''
+      : 'Custom settings — percentiles are estimated for these settings.';
+
+    const mine = payload.results.find(function (entry) {
+      return entry.userId === myUid;
+    });
+    const chart = document.getElementById('party-percentile-chart');
+    if (chart) {
+      chart.innerHTML = '';
+      if (mine && mine.percentiles && payload.worldReference && window.Charts) {
+        window.Charts.distribution(chart, {
+          anchors: payload.worldReference.anchors.map(function (a) {
+            return [a.percentile, a.score];
+          }),
+          score: mine.score,
+          percentile: mine.percentiles.world,
+          height: 150,
+        });
+      }
+    }
     els.rematchBtn.style.display = room && room.hostId === myUid ? 'inline-block' : 'none';
   }
 })();

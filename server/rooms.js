@@ -115,6 +115,7 @@ function finalizeMatch(io, db, room) {
     matchId: room.matchId,
     settings: room.settings,
     isDefault: isDefault(room.settings),
+    worldReference: db.worldReference(room.settings),
     results: results,
   });
 }
@@ -135,9 +136,7 @@ function recordPlayerFinish(db, room, player, score, when, problems) {
     playedAt: playedAt,
     problems: Array.isArray(problems) ? problems : [],
   });
-  player.percentiles = isDefault(room.settings)
-    ? db.percentilesFor(player.score, room.settings.duration)
-    : null;
+  player.percentiles = db.percentilesFor(player.score, room.settings);
 }
 
 function allFinished(room) {

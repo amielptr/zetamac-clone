@@ -50,16 +50,20 @@
     const line = document.getElementById('percentile-line');
     if (stats.defaultPercentiles) {
       const p = stats.defaultPercentiles;
+      const baseText =
+        p.userBase === null || p.userBase === undefined
+          ? 'the first on these settings'
+          : 'better than ' + p.userBase + '% here';
       line.textContent =
         'Best ranked game: ' +
         p.score +
         ' on ' +
         p.duration +
-        's — better than ' +
-        p.userBase +
-        '% of players here and ' +
+        's — ' +
+        baseText +
+        ' and ' +
         p.world +
-        '% worldwide.';
+        '% worldwide (estimated).';
     } else {
       line.textContent = 'No ranked (default settings) games yet, so no percentile.';
     }

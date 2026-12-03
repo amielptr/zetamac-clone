@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const { normalize, settingsKey, isDefault, DEFAULT_DURATIONS } = require('./defaults');
-const { worldPercentile, percentileFromPairs, ANCHORS, WORLD_VERSION, WORLD_SOURCE } = require('./world');
+const { percentileFromPairs, anchorsForSettings, WORLD_VERSION, WORLD_SOURCE } = require('./world');
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
@@ -53,10 +53,11 @@ CREATE TABLE IF NOT EXISTS match_players (
   PRIMARY KEY (match_id, user_id)
 );
 CREATE TABLE IF NOT EXISTS world_reference (
+  settings_key TEXT NOT NULL,
   duration INTEGER NOT NULL,
   percentile REAL NOT NULL,
   score REAL NOT NULL,
-  PRIMARY KEY (duration, percentile)
+  PRIMARY KEY (settings_key, duration, percentile)
 );
 CREATE TABLE IF NOT EXISTS world_meta (
   key TEXT PRIMARY KEY,
@@ -69,6 +70,20 @@ function defaultDbPath() {
     return process.env.ZB_DB;
   }
   return path.join(__dirname, '..', 'data', 'zetamac.db');
+}
+
+function migrateWorldTable(db) {
+  try {
+    const info = db.prepare('PRAGMA table_info(world_reference)').all();
+    const hasSettingsKey = info.some(function (column) {
+      return column.name === 'settings_key';
+    });
+    if (info.length && !hasSettingsKey) {
+      db.exec('DROP TABLE world_reference');
+    }
+  } catch (e) {
+    /* ignore */
+  }
 }
 
 function createDb(dbPath) {
@@ -84,27 +99,8 @@ function createDb(dbPath) {
       /* ignore */
     }
   }
+  migrateWorldTable(db);
   db.exec(SCHEMA);
-
-  (function seedWorldReference() {
-    const existing = db.prepare('SELECT value FROM world_meta WHERE key = ?').get('world_version');
-    if (existing && existing.value === WORLD_VERSION) {
-      return;
-    }
-    db.exec('DELETE FROM world_reference');
-    const insert = db.prepare(
-      'INSERT OR REPLACE INTO world_reference (duration, percentile, score) VALUES (?, ?, ?)',
-    );
-    Object.keys(ANCHORS).forEach(function (duration) {
-      ANCHORS[duration].forEach(function (pair) {
-        insert.run(Number(duration), pair[0], pair[1]);
-      });
-    });
-    const setMeta = db.prepare('INSERT OR REPLACE INTO world_meta (key, value) VALUES (?, ?)');
-    setMeta.run('world_version', WORLD_VERSION);
-    setMeta.run('world_source', WORLD_SOURCE);
-    setMeta.run('world_updated', new Date().toISOString());
-  })();
 
   const stmts = {
     upsertUser: db.prepare(
@@ -138,14 +134,21 @@ function createDb(dbPath) {
     ),
     percentile: db.prepare(
       `SELECT
-         (SELECT COUNT(*) FROM games WHERE is_default = 1 AND duration = ? AND score < ?) AS below,
-         (SELECT COUNT(*) FROM games WHERE is_default = 1 AND duration = ? AND score = ?) AS equal,
-         (SELECT COUNT(*) FROM games WHERE is_default = 1 AND duration = ?) AS total`,
+         (SELECT COUNT(*) FROM games WHERE settings_key = ? AND score < ?) AS below,
+         (SELECT COUNT(*) FROM games WHERE settings_key = ? AND score = ?) AS equal,
+         (SELECT COUNT(*) FROM games WHERE settings_key = ?) AS total`,
     ),
     worldRows: db.prepare(
-      'SELECT percentile, score FROM world_reference WHERE duration = ? ORDER BY percentile ASC',
+      'SELECT percentile, score FROM world_reference WHERE settings_key = ? AND duration = ? ORDER BY percentile ASC',
+    ),
+    worldCount: db.prepare(
+      'SELECT COUNT(*) AS count FROM world_reference WHERE settings_key = ? AND duration = ?',
+    ),
+    insertWorld: db.prepare(
+      'INSERT OR REPLACE INTO world_reference (settings_key, duration, percentile, score) VALUES (?, ?, ?, ?)',
     ),
     metaGet: db.prepare('SELECT value FROM world_meta WHERE key = ?'),
+    metaSet: db.prepare('INSERT OR REPLACE INTO world_meta (key, value) VALUES (?, ?)'),
     leaderboard: db.prepare(
       `SELECT g.user_id AS userId,
               COALESCE(u.name, g.name) AS name,
@@ -234,8 +237,9 @@ function createDb(dbPath) {
     };
   }
 
-  function percentile(score, duration) {
-    const row = stmts.percentile.get(duration, score, duration, score, duration);
+  function percentile(score, settings) {
+    const key = settingsKey(settings);
+    const row = stmts.percentile.get(key, score, key, score, key);
     const total = Number(row.total) || 0;
     const below = Number(row.below) || 0;
     const equal = Number(row.equal) || 0;
@@ -246,17 +250,15 @@ function createDb(dbPath) {
     };
   }
 
-  function percentilesFor(score, duration) {
-    const local = percentile(score, duration);
-    const rows = stmts.worldRows.all(duration);
-    const world = rows.length
-      ? percentileFromPairs(
-          rows.map(function (row) {
-            return [row.percentile, row.score];
-          }),
-          score,
-        )
-      : worldPercentile(score, duration);
+  function percentilesFor(score, settings) {
+    const local = percentile(score, settings);
+    const reference = worldReference(settings);
+    const world = percentileFromPairs(
+      reference.anchors.map(function (a) {
+        return [a.percentile, a.score];
+      }),
+      score,
+    );
     return {
       userBase: local.percentile,
       userBaseSample: local.total,
@@ -264,13 +266,27 @@ function createDb(dbPath) {
     };
   }
 
-  function worldReference(duration) {
-    const rows = stmts.worldRows.all(duration);
+  function worldReference(settings) {
+    const normalized = normalize(settings || {});
+    const key = settingsKey(normalized);
+    const duration = Number(normalized.duration) || 120;
+    const existing = stmts.worldCount.get(key, duration);
+    if (!existing || Number(existing.count) === 0) {
+      const anchors = anchorsForSettings(normalized);
+      anchors.forEach(function (pair) {
+        stmts.insertWorld.run(key, duration, pair[0], pair[1]);
+      });
+      stmts.metaSet.run('world_version', WORLD_VERSION);
+      stmts.metaSet.run('world_source', WORLD_SOURCE);
+      stmts.metaSet.run('world_updated', new Date().toISOString());
+    }
+    const rows = stmts.worldRows.all(key, duration);
     const version = stmts.metaGet.get('world_version');
     const source = stmts.metaGet.get('world_source');
     const updated = stmts.metaGet.get('world_updated');
     return {
-      duration: Number(duration),
+      settingsKey: key,
+      duration: duration,
       anchors: rows.map(function (row) {
         return { percentile: Number(row.percentile), score: Number(row.score) };
       }),
@@ -433,9 +449,9 @@ function createDb(dbPath) {
       }
     });
     const defaultPercentiles = bestDefault
-      ? Object.assign({ score: bestDefault.score, duration: bestDefault.duration }, percentilesFor(bestDefault.score, bestDefault.duration))
+      ? Object.assign({ score: bestDefault.score, duration: bestDefault.duration }, percentilesFor(bestDefault.score, bestDefault.settings))
       : null;
-    const worldRef = bestDefault ? worldReference(bestDefault.duration) : null;
+    const worldRef = bestDefault ? worldReference(bestDefault.settings) : null;
 
     const opBreakdown = stmts.opBreakdown.all(String(userId)).map(function (row) {
       return {

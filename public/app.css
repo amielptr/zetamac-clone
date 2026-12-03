@@ -498,3 +498,36 @@ table th {
 .exam-feedback.bad {
   color: #b42318;
 }
+
+.exam-prompt {
+  font-size: 44px;
+  text-align: center;
+  margin: 20px 0 18px;
+}
+.exam-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  max-width: 540px;
+  margin: 0 auto;
+}
+.exam-option {
+  font-family: inherit;
+  font-size: 22px;
+  padding: 12px 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+.exam-option:hover {
+  background: #eef4ff;
+}
+.exam-key {
+  font-size: 12px;
+  color: #555555;
+  border: 1px solid #999999;
+  border-radius: 4px;
+  padding: 1px 6px;
+}
